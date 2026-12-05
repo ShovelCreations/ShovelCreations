@@ -1,0 +1,17 @@
+{
+  "name": "sc-editor",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "account_id": "40524b7e862ee0c64761c7c18bab2bba",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "code.shovelcreations.com", "custom_domain": true }],
+  "vars": {
+    "REPO": "ShovelCreations/ShovelCreations",
+    "BRANCH": "main",
+    "EMAIL_DOMAIN": "shovelcreations.com",
+    "TEAM_DOMAIN": "",
+    "POLICY_AUD": ""
+  }
+  // secret: GITHUB_TOKEN (fine-grained, Contents read/write on the repo)
+}

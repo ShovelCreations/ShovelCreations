@@ -8,3 +8,4 @@ CNAME
 .gitignore
 .assetsignore
 .devcontainer
+editor
