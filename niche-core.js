@@ -174,7 +174,17 @@
   function goldNuggets(items, n = 8) {
     return items.filter(i => (i.reposts || 0) >= CAP).sort((a, b) => (b.maxedAt || 0) - (a.maxedAt || 0)).slice(0, n);
   }
+  // Song radio: more like this one. Same genre first, then taste; never maxed songs.
+  function radio(prof, items, seed, n = 10, now = Date.now()) {
+    return items.filter(i => i.id !== seed.id && (i.reposts || 0) < CAP)
+      .map(i => ({ i, s: (i.sub === seed.sub ? 3 : 0) + (i.by === seed.by ? 1.5 : 0) + score(prof, i, now) }))
+      .sort((a, b) => b.s - a.s).slice(0, n).map(x => x.i);
+  }
+  function byArtist(items, name) { return items.filter(i => i.by === name).sort((a, b) => (b.postedAt || 0) - (a.postedAt || 0)); }
+  // Share links: https://site/#song=ID opens that song's page.
+  function shareUrl(base, id) { return base.replace(/#.*$/, '') + '#song=' + encodeURIComponent(id); }
+  function parseShare(hash) { const m = /^#song=([^&]+)/.exec(hash || ''); return m ? decodeURIComponent(m[1]) : null; }
 
-  return { CAP, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
+  return { CAP, radio, byArtist, shareUrl, parseShare, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
     newProfile, eventWeight, recordEvent, score, recommend, rising, newArtists, goldNuggets };
 });

@@ -129,11 +129,26 @@ test('Rising, New Artists and Gold Nuggets rows', () => {
   assert.deepEqual(C.goldNuggets(ITEMS).map(i => i.id), ['i', 'h']);
 });
 
+test('song radio keeps the genre, skips the seed and maxed songs', () => {
+  const r = C.radio(C.newProfile(), ITEMS, ITEMS[0], 4, NOW);
+  assert.equal(r[0].sub, 'Jazz');
+  assert.ok(!r.some(i => i.id === 'a' || i.reposts >= 1000));
+  assert.equal(r.length, 4);
+});
+
+test('artist page lists their songs; share links round-trip', () => {
+  assert.deepEqual(C.byArtist(ITEMS, 'Geese').map(i => i.id), ['e']);
+  const u = C.shareUrl('https://niche.test/#app', 'x 1');
+  assert.equal(u, 'https://niche.test/#song=x%201');
+  assert.equal(C.parseShare(new URL(u).hash), 'x 1');
+  assert.equal(C.parseShare('#app'), null);
+});
+
 test('app page loads core + config and shows the three rows and sign-ins', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /<script src="config\.js"><\/script>/);
   assert.match(html, /<script src="niche-core\.js"><\/script>/);
-  for (const s of ['For you', 'Rising', 'New Artists', 'Gold Nuggets', 'Sign in']) assert.ok(html.includes(s), s);
+  for (const s of ['For you', 'Rising', 'New Artists', 'Gold Nuggets', 'Sign in', 'Continue without signing in', 'Play Flow', 'Song radio', 'manifest.webmanifest']) assert.ok(html.includes(s), s);
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'config.js'), 'utf8');
   assert.ok(!/secret\w*\s*:/i.test(cfg), 'no client secrets in config');
   assert.ok(!/:\s*'[^']{8,}'/.test(cfg), 'IDs/tokens left empty until apps are registered');
