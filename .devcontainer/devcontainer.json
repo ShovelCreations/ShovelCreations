@@ -1,0 +1,12 @@
+{
+  "name": "ShovelCreations",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm i -g wrangler",
+  "forwardPorts": [8787],
+  "portsAttributes": { "8787": { "label": "Site preview", "onAutoForward": "openPreview" } },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-vsliveshare.vsliveshare", "esbenp.prettier-vscode", "ritwickdey.LiveServer"]
+    }
+  }
+}
