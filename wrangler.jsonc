@@ -1,7 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "shovelcreations",
+  "account_id": "40524b7e862ee0c64761c7c18bab2bba",
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  "assets": { "directory": ".", "not_found_handling": "single-page-application" }
+  "assets": { "directory": ".", "not_found_handling": "single-page-application" },
+  "routes": [
+    { "pattern": "shovelcreations.com", "custom_domain": true },
+    { "pattern": "www.shovelcreations.com", "custom_domain": true }
+  ]
 }
