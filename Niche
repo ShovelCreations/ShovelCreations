@@ -1,0 +1,1008 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Niche</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: marketing site at #home, a single-column phone app at #app. One dark world: black ground, white-lit shovel, gold for anything earned. */
+  --bg:#050506; --surface:#101113; --raise:#18191c; --line:#26282c; --ink:#f3f2ee; --muted:#8e9197; --gold:#e8b64c; --acc:#e8b64c;
+  --display:"Bricolage Grotesque","Arial Black",system-ui,sans-serif;
+  --body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+.num{font-variant-numeric:tabular-nums}
+.hidden{display:none!important}
+.glow{filter:drop-shadow(0 0 5px rgba(255,255,255,.8)) drop-shadow(0 0 20px rgba(255,255,255,.35))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- website ---------- */
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.topnav{display:flex;align-items:center;gap:24px;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:22px;text-decoration:none;color:var(--ink)}
+.brand svg{width:30px;height:30px;color:#fff}
+.topnav nav{display:flex;gap:22px;margin-left:auto;align-items:center;color:var(--muted);font-weight:600;font-size:14px}
+.topnav nav a{text-decoration:none}
+.topnav nav a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);background:var(--raise);border-radius:999px;padding:10px 18px;font-weight:700;font-size:14px;text-decoration:none;color:var(--ink);transition:border-color .15s,transform .1s;white-space:nowrap}
+.btn:hover{border-color:#44474d}
+.btn:active{transform:scale(.97)}
+.btn svg{width:16px;height:16px;flex:none}
+.btn.primary{background:var(--ink);color:#050506;border-color:var(--ink)}
+.btn.gold{background:var(--gold);color:#1a1205;border-color:var(--gold)}
+.btn.ghost{background:transparent}
+.btn.done{background:transparent;border-color:var(--acc);color:var(--acc)}
+.btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
+.btn.wide{width:100%}
+.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:44px;align-items:center;padding:48px 0 60px}
+.hero h1{font-size:clamp(42px,6.4vw,78px);line-height:.98;font-weight:800}
+.hero .lead{font-size:19px;color:#c9c8c3;max-width:32em;margin:22px 0 28px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.hero-art{position:relative;aspect-ratio:1;display:grid;place-items:center;border-radius:28px;background:radial-gradient(circle at 50% 42%,#202125 0,#0a0a0b 60%);border:1px solid var(--line);overflow:hidden}
+.hero-art .big{width:50%;color:#fff;margin-top:-40px}
+.ticker{position:absolute;left:14px;right:14px;bottom:14px;background:rgba(16,17,19,.92);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;color:var(--muted);min-height:44px}
+.ticker b{color:var(--ink)}
+.ticker .live{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff5a4f;margin-right:6px;vertical-align:1px;box-shadow:0 0 8px #ff5a4f}
+.capline{display:flex;gap:28px;flex-wrap:wrap;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:24px 0}
+.capline div{flex:1 1 200px}
+.capline strong{display:block;font-family:var(--display);font-size:36px;font-weight:800;line-height:1.1}
+.capline span{color:var(--muted);font-size:14px}
+section.block{padding:76px 0 0}
+.eyebrow{color:var(--gold);font-weight:800;font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;margin-bottom:10px}
+section.block h2{font-size:clamp(28px,3.6vw,44px);font-weight:800;max-width:18em}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:28px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+.panel h3{font-size:20px;margin:8px 0 6px}
+.panel p{color:#b9b8b3;margin:0;font-size:14.5px}
+.panel .k{font-family:var(--display);font-weight:800;color:var(--muted);font-size:14px}
+.mission-band{margin-top:76px;border-radius:24px;border:1px solid var(--line);background:linear-gradient(160deg,#141417,#08080a);padding:48px;display:grid;grid-template-columns:auto 1fr;gap:40px;align-items:center}
+.mission-band .big{width:110px;color:#fff}
+.mission-band p{color:#c9c8c3;max-width:40em;font-size:17px;margin:14px 0 22px}
+footer.site{padding:56px 0 40px;color:var(--muted);font-size:14px;display:flex;gap:20px;flex-wrap:wrap;justify-content:space-between;align-items:end}
+footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-size:20px}
+@media (max-width:860px){.hero{grid-template-columns:1fr}.hero-art{max-width:440px;width:100%}.grid3,.grid4{grid-template-columns:1fr 1fr}.mission-band{grid-template-columns:1fr;padding:28px}.hide-sm{display:none}}
+@media (max-width:540px){.grid3,.grid4{grid-template-columns:1fr}}
+
+/* ---------- app ---------- */
+#app{height:100%;display:flex;justify-content:center;background:#000}
+.phone{width:100%;max-width:460px;height:100%;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--line);border-right:1px solid var(--line);position:relative;overflow:hidden}
+.apphead{display:flex;align-items:center;gap:10px;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.apphead .brand{font-size:20px}
+.apphead .brand svg{width:24px;height:24px}
+.apphead .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;background:var(--surface);white-space:nowrap}
+.pill svg{width:13px;height:13px}
+.pill.gold{border-color:#4a3c1c;color:var(--gold)}
+.iconbtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0;text-decoration:none}
+.iconbtn svg{width:18px;height:18px}
+.screen{flex:1;overflow-y:auto;padding:14px 16px 28px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:#08080a}
+.tabs button{background:none;border:0;padding:9px 0 11px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--muted)}
+.tabs button svg{width:22px;height:22px}
+.tabs button[aria-current="page"]{color:var(--ink)}
+.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(255,255,255,.65))}
+.pageh{font-size:28px;font-weight:800;margin:2px 0 2px}
+.subh{color:var(--muted);margin:0 0 14px;font-size:14px}
+.sec{font-size:15px;font-family:var(--body);font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 6px}
+.goalbar{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:12px}
+.goalbar .row1{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:7px;gap:8px}
+.goalbar .row1 span{color:var(--muted);font-weight:600}
+.track{height:8px;border-radius:9px;background:#22242a;overflow:hidden}
+.track i{display:block;height:100%;background:var(--ink);box-shadow:0 0 10px rgba(255,255,255,.6);transition:width .3s}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:13px;font-weight:700;color:#cfcfca}
+.chip[aria-pressed="true"]{background:var(--ink);color:#050506;border-color:var(--ink)}
+.chips.sub .chip{font-size:12px;padding:5px 11px}
+.lane{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;margin:4px 0 14px}
+.lane button{border:0;background:none;padding:7px;border-radius:9px;font-weight:700;font-size:13px;color:var(--muted)}
+.lane button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+.find{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:14px}
+.find .top{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:12px}
+.art{width:84px;height:84px;border-radius:12px;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:25px;color:rgba(255,255,255,.95);text-shadow:0 1px 8px rgba(0,0,0,.45);flex:none}
+.art.sm{width:46px;height:46px;font-size:15px;border-radius:9px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.tag{border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-weight:700;color:#d8d7d2;font-size:11.5px}
+.tag.creator{border-color:var(--acc);color:var(--acc)}
+.find h3{font-size:18px;line-height:1.2;margin:6px 0 2px}
+.find .by{color:#bdbcb7;font-size:14px;margin:0}
+.wave{display:flex;gap:2px;align-items:center;height:34px;margin:0 12px}
+.wave i{flex:1;background:#2e3035;border-radius:2px;min-height:3px}
+.wave i.hot{background:#6a6d74}
+.wave i.on{background:#fff;box-shadow:0 0 6px rgba(255,255,255,.55)}
+.wavecap{display:flex;justify-content:space-between;margin:4px 12px 0;font-size:11.5px;color:var(--muted);gap:8px}
+.wavecap b{color:#d8d7d2;font-weight:700}
+.meter{margin:12px 12px 0}
+.meter .bar{height:6px;border-radius:6px;background:#22242a;overflow:hidden}
+.meter .bar i{display:block;height:100%;background:linear-gradient(90deg,#fff,var(--gold));transition:width .5s}
+.meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:5px;gap:8px}
+.meter .lbl b{color:var(--ink)}
+.meter.maxed .bar i{background:var(--gold)}
+.actions{display:flex;gap:8px;padding:12px;flex-wrap:wrap}
+.actions .btn{padding:8px 14px;font-size:13px}
+.spot{margin:10px 12px 0;border-radius:10px;background:#16140e;border:1px solid #3a3220;color:#f0d79c;font-size:13px;padding:8px 10px;display:flex;justify-content:space-between;gap:8px}
+.spot b{color:#fff}
+.row{display:grid;grid-template-columns:24px 46px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row .rk{font-family:var(--display);font-weight:800;color:var(--muted);text-align:center}
+.row .t{font-weight:700;line-height:1.25}
+.row .s{font-size:12.5px;color:var(--muted)}
+.row .btn{padding:6px 12px;font-size:12.5px}
+.row.me{background:#16140e;border-radius:10px;border-bottom-color:transparent;padding:10px 8px;margin:0 -8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card p{margin:6px 0 0;color:#c4c3be;font-size:14px}
+.prize{background:linear-gradient(150deg,#2a2110,#120f08);border-color:#4a3c1c}
+.prize h3{color:var(--gold);font-size:19px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
+.stat strong{display:block;font-family:var(--display);font-size:20px;font-weight:800;line-height:1.2}
+.stat span{font-size:11px;color:var(--muted);font-weight:600}
+.banner{height:118px;border-radius:16px;margin-bottom:-36px}
+.avatar{width:76px;height:76px;border-radius:50%;border:3px solid var(--bg);display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:28px;color:#0b0b0c;margin-left:14px;position:relative}
+.prof-top{display:flex;align-items:end;gap:10px}
+.prof-top .btns{margin-left:auto;display:flex;gap:8px;padding-bottom:4px}
+.prof-name{font-size:24px;font-weight:800;margin-top:8px}
+.handle{color:var(--muted);font-size:14px}
+.bio{margin:8px 0 0;color:#d2d1cc;white-space:pre-wrap}
+.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.badge{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 8px;text-align:center}
+.badge svg{width:42px;height:42px;display:block;margin:0 auto 6px}
+.badge b{display:block;font-size:12.5px;line-height:1.2}
+.badge span{display:block;font-size:11px;color:var(--muted);line-height:1.3;margin-top:3px}
+.badge.locked{opacity:.4}
+.badge.earned{border-color:#4a3c1c}
+.taste .tr{display:grid;grid-template-columns:86px 1fr 26px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.taste .tr .track i{background:var(--acc);box-shadow:none}
+.doomhead{background:linear-gradient(150deg,#1d1d20,#0a0a0b);border-color:#34363b}
+.doomhead h2{font-size:30px;font-weight:800;letter-spacing:.02em}
+.trk{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.trk img,.trk .ph{width:56px;height:56px;border-radius:8px;object-fit:cover;background:#1c1d20;display:block}
+.trk .t{font-weight:700;line-height:1.25}
+.trk .s{font-size:12.5px;color:var(--muted)}
+.trk .s a{color:#f3f2ee}
+.dprog{height:3px;border-radius:3px;background:#22242a;margin-top:7px;overflow:hidden}
+.dprog i{display:block;height:100%;width:0;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.6)}
+.playbtn{width:42px;height:42px;border-radius:50%;border:0;background:var(--ink);color:#050506;display:grid;place-items:center;padding:0}
+.playbtn svg{width:16px;height:16px}
+.clipcap{display:flex;justify-content:space-between;gap:8px;margin:0 12px;font-size:12px;color:var(--muted)}
+.clipcap b{color:#d8d7d2}
+.ytwrap{position:relative;aspect-ratio:16/9;margin-top:8px;border-radius:10px;overflow:hidden;background:#000}
+.ytwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.notice{background:#16140e;border:1px solid #3a3220;border-radius:12px;padding:12px;color:#f0d79c;font-size:13.5px;margin:4px 0 12px}
+/* crate flip: one song at a time, sleeve + record that slides out while the preview plays */
+.flip{background:var(--surface);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.stage{position:relative;height:250px;display:grid;place-items:center;background:radial-gradient(circle at 50% 38%,#1d1e22,#09090a 70%);overflow:hidden}
+.sleeve{position:relative;z-index:1;width:196px;height:196px;border-radius:6px;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:54px;color:rgba(255,255,255,.95);text-shadow:0 2px 14px rgba(0,0,0,.45);box-shadow:0 18px 40px rgba(0,0,0,.65);transform:translateX(-34px)}
+.disc{position:absolute;width:186px;height:186px;border-radius:50%;left:calc(50% - 93px);top:calc(50% - 93px);transform:translateX(8px);transition:transform .6s cubic-bezier(.2,.8,.2,1);box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.disc i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,var(--lbl) 0 26px,#0b0b0c 27px 29px,transparent 30px),repeating-radial-gradient(circle,#0e0e10 0 2px,#1a1a1d 2px 3px)}
+.flip.playing .disc{transform:translateX(62px)}
+.flip.playing .disc i{animation:spin 1.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bigplay{position:absolute;right:14px;bottom:14px;z-index:2;min-width:54px;height:54px;padding:0 16px;border-radius:999px;border:0;background:var(--ink);color:#050506;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.bigplay svg{width:20px;height:20px}
+.flip-body{padding:14px 14px 16px}
+.flip h3{font-size:26px;line-height:1.1;margin:8px 0 2px}
+.flip .by{color:#bdbcb7;font-size:15px;margin:0}
+.rare{margin-top:12px;font-size:13.5px;color:#d8d7d2}
+.rare b{color:var(--gold)}
+.flip .dprog{margin-top:12px}
+.flip .meter{margin:12px 0 0}
+.flip-acts{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-top:14px}
+.flip-acts .btn{padding:10px 6px;font-size:13px;min-width:0}
+.flip-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.flip-foot a{color:var(--ink);font-weight:700;text-decoration:none;display:inline-flex;gap:5px;align-items:center}
+.flip-foot a svg{width:14px;height:14px}
+.svcs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 4px}
+.role.svc{text-align:center;padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.role.svc b{font-size:14px;line-height:1.15}
+.role.svc i{width:14px;height:14px;border-radius:50%;display:block}
+.res{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.res img,.res .ph,.picked img,.picked .ph{width:48px;height:48px;border-radius:6px;object-fit:cover;background:#1c1d20;display:block}
+.res .t,.picked .t{font-weight:700;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .s,.picked .s{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .playbtn{width:36px;height:36px}
+.res .btn{padding:7px 12px;font-size:12.5px}
+.picked{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;background:#16140e;border:1px solid #3a3220;border-radius:14px;padding:10px;margin:6px 0 4px}
+.picked img,.picked .ph{width:64px;height:64px;border-radius:8px}
+.btn.saved{border-color:var(--gold);color:var(--gold);background:transparent}
+.empty{text-align:center;color:var(--muted);padding:36px 12px}
+.empty svg{width:46px;height:46px;color:#fff;margin-bottom:10px}
+
+/* sheets, toasts, ad */
+.sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.66);display:flex;align-items:flex-end;z-index:20}
+.sheet{width:100%;max-height:92%;overflow-y:auto;background:var(--surface);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px 18px 26px}
+.sheet h2{font-size:23px;font-weight:800;margin-bottom:4px}
+.sheet .x{float:right}
+.field{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.field label,.flabel{font-size:13px;font-weight:700;color:#cfcfca}
+.field input,.field select,.field textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.field textarea{min-height:76px;resize:vertical}
+.hint{font-size:12px;color:var(--muted)}
+.err{font-size:12.5px;color:#ff8a6a}
+.roles{display:grid;gap:8px;margin:8px 0 4px}
+.role{display:block;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px}
+.role b{display:block;font-family:var(--display);font-size:17px}
+.role span{font-size:13px;color:var(--muted)}
+.role[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sw{width:44px;height:30px;border-radius:8px;border:2px solid transparent;padding:0}
+.sw[aria-pressed="true"]{border-color:#fff}
+.sw.round{width:30px;border-radius:50%}
+.toggle{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px}
+.toggle input{width:20px;height:20px;accent-color:#fff}
+.toasts{position:absolute;left:14px;right:14px;bottom:76px;display:flex;flex-direction:column;gap:8px;z-index:30;pointer-events:none}
+.toast{background:#f3f2ee;color:#0b0b0c;border-radius:14px;padding:11px 14px;font-weight:700;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;gap:10px;align-items:center;animation:pop .25s ease-out}
+.toast svg{width:28px;height:28px;flex:none}
+.toast.gold{background:var(--gold);color:#1a1205}
+@keyframes pop{from{transform:translateY(10px);opacity:.3}to{transform:none;opacity:1}}
+.ad{border-radius:16px;padding:22px;background:repeating-linear-gradient(135deg,#191a1d 0 14px,#141518 14px 28px);border:1px solid var(--line);text-align:center;margin:14px 0}
+.ad .who{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:800}
+.ad h3{font-size:26px;margin:8px 0 4px}
+.mission{position:absolute;inset:0;background:var(--bg);z-index:25;overflow-y:auto;padding:16px 18px 36px}
+.mission .big{width:76px;color:#fff;display:block;margin:18px auto 8px}
+.mission h2{font-size:40px;font-weight:800;text-align:center;line-height:1}
+.mission .kick{text-align:center;color:var(--gold);font-weight:800;letter-spacing:.09em;text-transform:uppercase;font-size:12px;margin-top:10px}
+.mission p{color:#d2d1cc;font-size:16px;line-height:1.65}
+.photo{display:grid;place-items:center;aspect-ratio:4/3;border-radius:18px;border:1px dashed #3a3d42;background:radial-gradient(circle at 50% 40%,#1c1d20,#0b0b0c);margin:18px 0 6px;cursor:pointer;overflow:hidden;position:relative;text-align:center;color:var(--muted);font-size:13px}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo .ph svg{width:120px;color:#fff;display:block;margin:0 auto 8px}
+.sig{font-family:var(--display);font-weight:800;font-size:18px;margin-top:4px}
+.motto{font-family:var(--display);font-weight:800;font-size:26px;text-align:center;margin:28px 0 6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<!-- ======================= WEBSITE ======================= -->
+<div id="site">
+  <div class="wrap">
+    <header class="topnav">
+      <a class="brand" href="#home"><span class="glow" data-icon="shovel"></span>Niche</a>
+      <nav>
+        <a href="#how" class="hide-sm" data-scroll="how">How it works</a>
+        <a href="#features" class="hide-sm" data-scroll="features">Features</a>
+        <a href="#mission" class="hide-sm" data-scroll="mission">Mission</a>
+        <a class="btn primary" href="#app">Open the app</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="eyebrow">New music, found first</div>
+        <h1>Dig up songs nobody’s heard yet.</h1>
+        <p class="lead">Niche is where you find your next favorite song before everyone else does. Flip through tracks one at a time, hear a preview, keep what hits, and get credit for finding it first. Every song caps at 1,000 reposts, so the feed never belongs to whatever already went viral.</p>
+        <div class="cta">
+          <a class="btn primary" href="#app"><span data-icon="dig"></span>Start digging</a>
+          <a class="btn ghost" href="#how" data-scroll="how">How it works</a>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="big glow" data-icon="shovel"></span>
+        <div class="ticker" id="ticker"><span class="live"></span>Live: diggers are finding things right now</div>
+      </div>
+    </section>
+
+    <div class="capline">
+      <div><strong>1 song</strong><span>at a time. Crate Flip plays a preview, and you skip it, save it or repost it.</span></div>
+      <div><strong class="num">1,000</strong><span>reposts max per song. Then it graduates to Gold Nuggets.</span></div>
+      <div><strong>#1</strong><span>is the best spot you can hold on a song. Badges remember who got there first.</span></div>
+    </div>
+
+    <section class="block" id="how">
+      <div class="eyebrow">How it works</div>
+      <h2>Listening here is called digging. It actually gets you somewhere.</h2>
+      <div class="grid3">
+        <div class="panel"><div class="k">01</div><h3>Flip the crate</h3><p>Pick your genres and flip through songs one at a time, least-heard first. Hear a preview, skip what doesn’t hit, save what does.</p></div>
+        <div class="panel"><div class="k">02</div><h3>Repost early</h3><p>Repost the songs you’d bet on. Your spot is locked in: be #4 on a song that later maxes out and everyone can see you heard it first.</p></div>
+        <div class="panel"><div class="k">03</div><h3>Get credit</h3><p>Starting Small Strat: every repost after yours adds to your score. Top digger each month wins merch, badges and bragging rights.</p></div>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="eyebrow">Who it’s for</div>
+      <h2>Three kinds of people keep Niche alive.</h2>
+      <div class="grid3">
+        <div class="panel"><div class="k">Discoverers</div><h3>Looking for zest</h3><p>Tired of the same playlist on repeat. Here to find new songs and add range to their taste.</p></div>
+        <div class="panel"><div class="k">Diggers</div><h3>Building a rep</h3><p>The tastemakers. They repost early, rack up points and earn the respect of every Discoverer following them.</p></div>
+        <div class="panel"><div class="k">Artists</div><h3>Getting heard</h3><p>Musicians posting their own tracks to listeners who actually want something new.</p></div>
+      </div>
+    </section>
+
+    <section class="block" id="features">
+      <div class="eyebrow">Features</div>
+      <h2>Built so niche stays niche.</h2>
+      <div class="grid4">
+        <div class="panel"><h3>Crate Flip</h3><p>One song at a time, least-heard first. Keep the preview playing and it rolls straight into the next one.</p></div>
+        <div class="panel"><h3>Your crate</h3><p>Every song you save lands in one list, with a link to play it in full on Spotify or Apple Music.</p></div>
+        <div class="panel"><h3>1,000 cap</h3><p>No single song can take over. Once it maxes out, it moves on and makes room.</p></div>
+        <div class="panel"><h3>Gold Nuggets</h3><p>A page for songs heating up, artists on the rise and tracks that just maxed out.</p></div>
+        <div class="panel"><h3>Early badges</h3><p>First Shovel, Before 10, Early Ear. Proof you were there before it blew up.</p></div>
+        <div class="panel"><h3>Hot clips</h3><p>Post a YouTube link and pick the 15 seconds that hit hardest. Apple Music previews for the rest.</p></div>
+        <div class="panel"><h3>Daily dig goal</h3><p>Hear your number of new songs a day, keep the streak alive, watch your taste map grow.</p></div>
+        <div class="panel"><h3>Ads only when you ask</h3><p>Ten free reposts a day. Want more? Watch a short ad. Your feed stays clean.</p></div>
+      </div>
+    </section>
+
+    <section class="mission-band" id="mission">
+      <span class="big glow" data-icon="shovel"></span>
+      <div>
+        <div class="eyebrow">Our mission</div>
+        <h2 style="font-size:clamp(28px,3.6vw,42px)">Habit is comfortable. It’s also a cage.</h2>
+        <p>Same playlist, same ten artists the algorithm keeps serving you. Niche exists to break the loop and add more range and more freedom to what you listen to, one song at a time.</p>
+        <a class="btn primary" href="#app" data-open-mission>Read the full mission</a>
+      </div>
+    </section>
+
+    <footer class="site">
+      <div><div class="motto">Frick the coffee tables.</div><div>© 2026 Niche, by Shovel Creations</div></div>
+      <a class="btn" href="#app">Open the app</a>
+    </footer>
+  </div>
+</div>
+
+<!-- ======================= APP ======================= -->
+<div id="app" class="hidden">
+  <div class="phone" id="phone">
+    <header class="apphead">
+      <a class="brand" href="#home" title="Back to website"><span class="glow" data-icon="shovel"></span>Niche</a>
+      <div class="right">
+        <span class="pill gold num" id="hdrPts" title="Your Starting Small Strat points"></span>
+        <button class="iconbtn" id="gear" aria-label="Settings"><span data-icon="gear"></span></button>
+      </div>
+    </header>
+    <main class="screen" id="screen"></main>
+    <nav class="tabs" id="tabs">
+      <button data-tab="dig"><span data-icon="dig"></span>Dig</button>
+      <button data-tab="nuggets"><span data-icon="gem"></span>Nuggets</button>
+      <button data-tab="post"><span data-icon="plus"></span>Post</button>
+      <button data-tab="ranks"><span data-icon="trophy"></span>Ranks</button>
+      <button data-tab="me"><span data-icon="user"></span>Profile</button>
+    </nav>
+    <div id="overlay"></div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </div>
+</div>
+
+<script>
+/* ---------- icons ---------- */
+const SHOVEL = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-35 32 32)" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M25 4h14"/><path d="M27 4v3a5 5 0 0 0 10 0V4"/><path d="M32 12v24"/><path d="M22 36h20v7c0 8-5 13-10 17-5-4-10-9-10-17z" fill="currentColor"/></g></svg>';
+const P = {
+  dig:'<path d="M14 3l7 7M17.5 6.5 9 15"/><path d="M9.5 11.5l3 3-4 5.5a3 3 0 0 1-4.5.5 3 3 0 0 1 .5-4.5z" fill="currentColor"/>',
+  gem:'<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6z"/>',
+  plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  play:'<path d="M7 4v16l13-8z" fill="currentColor"/>',
+  pause:'<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
+  ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  flame:'<path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-5 5-5 8-1-1-2-2-2-4-2 2-2 5-2 8 0 4 3 7 7 7z"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  save:'<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  saved:'<path d="M6 3h12v18l-6-4.5L6 21z" fill="currentColor"/>',
+  skip:'<path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M19 5v14"/>'
+};
+function ic(n){ if(n==='shovel') return SHOVEL; return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P[n]+'</svg>'; }
+function paintIcons(root){ (root||document).querySelectorAll('[data-icon]').forEach(el=>{ if(!el.dataset.done){ el.innerHTML=ic(el.dataset.icon); el.dataset.done=1; el.style.display='inline-flex'; } }); }
+
+/* ---------- helpers ---------- */
+const CAP = 1000;
+const $ = s=>document.querySelector(s);
+const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n=>Math.round(n).toLocaleString('en-US');
+function rng(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}let a=h>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function ago(t){const m=Math.max(0,(Date.now()-t)/60000); if(m<1) return 'just now'; if(m<60) return Math.floor(m)+'m ago'; const h=m/60; if(h<24) return Math.floor(h)+'h ago'; return Math.floor(h/24)+'d ago';}
+function initials(t){return t.replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();}
+const artText=it=>it.art?'':esc(initials(it.title));
+function artStyle(it){const h=it.hue;if(it.art)return `background:#1c1d20 url('${it.art}') center/cover`;return `background:radial-gradient(circle at 28% 24%,hsl(${h} 85% 66% / .95),transparent 55%),linear-gradient(140deg,hsl(${h} 55% 32%),hsl(${(h+70)%360} 50% 14%))`;}
+const today=()=>new Date().toISOString().slice(0,10);
+function platform(url){const u=(url||'').toLowerCase();
+  if(u.includes('spotify.'))return 'Spotify'; if(u.includes('itunes.apple.'))return 'Apple Music'; if(u.includes('music.apple.'))return 'Apple Music'; if(u.includes('music.amazon.')||u.includes('amazon.com/music'))return 'Amazon Music'; if(u.includes('youtube.')||u.includes('youtu.be'))return 'YouTube';
+  if(u.includes('soundcloud.'))return 'SoundCloud'; if(u.includes('bandcamp.'))return 'Bandcamp'; if(u.includes('instagram.'))return 'Instagram'; if(u.includes('vimeo.'))return 'Vimeo'; if(u.includes('depop.'))return 'Depop'; return 'Web';}
+function linkFor(cat,title,by){return 'https://open.spotify.com/search/'+encodeURIComponent(title+' '+by);}
+/* streaming service the listener picked: every "listen" link opens there */
+const SERVICES={
+  spotify:{name:'Spotify',dot:'#1ed760',search:q=>'https://open.spotify.com/search/'+encodeURIComponent(q)},
+  apple:{name:'Apple Music',dot:'#fa2d48',search:q=>'https://music.apple.com/us/search?term='+encodeURIComponent(q)},
+  amazon:{name:'Amazon Music',dot:'#25d1da',search:q=>'https://music.amazon.com/search/'+encodeURIComponent(q)}
+};
+const svc=()=>SERVICES[(typeof S!=='undefined'&&S.me.service)||'spotify'];
+const svcName=()=>svc().name;
+function listenLink(it){const s=svc();
+  if(s===SERVICES.apple&&it.appleUrl)return it.appleUrl;
+  if(platform(it.link)===s.name)return it.link;
+  return s.search(it.title+' '+it.by);}
+function svcButtons(sel){return Object.entries(SERVICES).map(([k,v])=>`<button type="button" class="role svc" data-svc="${k}" aria-pressed="${k===sel}"><i style="background:${v.dot}"></i><b>${v.name}</b></button>`).join('');}
+
+/* ---------- data: Niche is music only. Every item has cat 'music'; its genre lives in `sub`. ---------- */
+const CATS = {
+  music:{label:'Music',subs:['Indie','Pop','Rock','Hip-hop','Electronic','Jazz','Country','R&B','Folk','Punk']}
+};
+const GENRES = CATS.music.subs;
+const ALLSUBS = Object.entries(CATS).flatMap(([c,v])=>v.subs.map(s=>({cat:c,sub:s})));
+// cat, sub, title, by, posted by, reposts, velocity, hours ago, creator post. Artists and works are real; users and counts are examples.
+const SEED = [
+ ['music','Indie','Runner','Alex G','cratedigga',37,1.2,3,false],
+ ['music','Indie','Chosen to Deserve','Wednesday','lowfi_lou',412,2.4,20,false],
+ ['music','Indie','Tin Man','Feeble Little Horse','feeblelittlehorse',6,0.5,1,true],
+ ['music','Pop','Image','Magdalena Bay','basementbea',981,3.2,46,false],
+ ['music','Pop','So My Darling','Rachel Chinouriri','prairiepulse',154,1.6,9,false],
+ ['music','Rock','Cowboy Nudes','Geese','vinylvic',71,0.9,7,false],
+ ['music','Rock','Barley','Water From Your Eyes','eric.digs',633,2.2,30,false],
+ ['music','Hip-hop','Ain\'t It Funny','Danny Brown','ethan.digs',219,2.8,8,false],
+ ['music','Hip-hop','Venom','Little Simz','moss.tapes',12,0.5,2,false],
+ ['music','Electronic','Gosh','Jamie xx','cratedigga',992,2.6,52,false],
+ ['music','Electronic','Melt!','Kelly Lee Owens','lowfi_lou',88,1.1,5,false],
+ ['music','Jazz','Pace','Nubya Garcia','vinylvic',23,0.6,4,false],
+ ['music','Jazz','Time Moves Slow','BADBADNOTGOOD','basementbea',301,1.0,26,false],
+ ['music','Country','In Dreams','Sierra Ferrell','prairiepulse',540,1.9,22,false],
+ ['music','Country','Welcome to Hard Times','Charley Crockett','eric.digs',3,0.3,0.5,false],
+ ['music','R&B','Selfish Soul','Sudan Archives','ethan.digs',127,1.4,6,false],
+ ['music','R&B','Couldn\'t Wait to Tell You...','Liv.e','liv.e',4,0.4,1.5,true],
+ ['music','Jazz','In These Times','Makaya McCraven','tapehiss',41,0.7,5,false],
+ ['music','Folk','Vampire Empire','Big Thief','b_side_bri',266,1.5,18,false],
+ ['music','Folk','Sadness as a Gift','Adrianne Lenker','qwerty.quinn',19,0.6,3,false],
+ ['music','Punk','U Should Not Be Doing That','Amyl and the Sniffers','tapehiss',87,1.3,6,false],
+ ['music','Punk','I Got Heaven','Mannequin Pussy','sunroom_sam',8,0.5,1,false]
+];
+const MAXED = [ // cat, sub, title, by, first digger, hours since maxed
+ ['music','Indie','Pristine','Snail Mail','cratedigga',3],
+ ['music','Hip-hop','Baby I\'m Bleeding','JPEGMAFIA','ethan.digs',9],
+ ['music','Electronic','Baby','Four Tet','lowfi_lou',20],
+ ['music','Folk','Not','Big Thief','b_side_bri',30]
+];
+const BOARD = [['cratedigga',4810],['ethan.digs',4422],['lowfi_lou',3907],['eric.digs',3650],['basementbea',2911],['prairiepulse',2205],['vinylvic',1840],['tapehiss',1322],['b_side_bri',960]];
+const BANNERS = [
+ 'radial-gradient(circle at 20% 30%,#ffffff22,transparent 40%),linear-gradient(135deg,#1b1c20,#050506)',
+ 'linear-gradient(135deg,#3b2a0e,#0d0b07 70%)',
+ 'linear-gradient(135deg,#0e2b3b,#07090d 70%)',
+ 'linear-gradient(135deg,#3b0e1f,#0d0709 70%)',
+ 'repeating-linear-gradient(45deg,#17181b 0 12px,#101113 12px 24px)',
+ 'radial-gradient(circle at 80% 20%,#2f5d3f,transparent 50%),linear-gradient(135deg,#0d1a12,#050506)'
+];
+const ACCENTS = ['#e8b64c','#f3f2ee','#7cc4ff','#ff7a90','#8fe3a6','#c49bff'];
+
+function fresh(){
+  const now=Date.now(), items=[];
+  SEED.forEach((s,i)=>{const [cat,sub,title,by,postedBy,reposts,velocity,hrs,creator]=s;
+    items.push({id:'s'+i,cat,sub,title,by,postedBy,reposts,velocity,postedAt:now-hrs*3600e3,creator,link:linkFor(cat,title,by),hue:Math.floor(rng(title)()*360)});});
+  MAXED.forEach((s,i)=>{const [cat,sub,title,by,postedBy,hrs]=s;
+    items.push({id:'m'+i,cat,sub,title,by,postedBy,reposts:CAP,velocity:0,postedAt:now-(hrs+70)*3600e3,maxedAt:now-hrs*3600e3,creator:false,link:linkFor(cat,title,by),hue:Math.floor(rng(title)()*360)});});
+  return {v:3,items,board:BOARD.map(([h,p])=>({h,p})),missionPhoto:null,
+    me:{name:'',handle:'',role:'Discoverer',bio:'',banner:0,accent:'#e8b64c',niches:[],service:null,reposts:{},saved:{},dug:{},dugToday:0,totalDug:0,goal:20,streak:1,lastDay:today(),freeLeft:10,badges:{},joinedNo:742,onboarded:false}};
+}
+function load(){try{const r=localStorage.getItem('niche.v1');if(r){const o=JSON.parse(r);if(o&&o.v===3)return o;}}catch(e){}return null;}
+function save(){try{localStorage.setItem('niche.v1',JSON.stringify(S));}catch(e){}}
+let S = load()||fresh();
+function dayRoll(){const t=today(),m=S.me;if(m.lastDay!==t){const y=new Date(Date.now()-864e5).toISOString().slice(0,10);
+  m.streak=(m.lastDay===y&&m.dugToday>=m.goal)?m.streak+1:1;m.lastDay=t;m.dugToday=0;m.freeLeft=10;m.dug={};save();}}
+dayRoll();
+
+const byId = id=>S.items.find(i=>i.id===id);
+function points(){let p=0;for(const id in S.me.reposts){const it=byId(id);if(it)p+=it.reposts-S.me.reposts[id];}return p;}
+function bestSpot(){const v=Object.values(S.me.reposts);return v.length?Math.min(...v):null;}
+function heating(){return S.items.filter(i=>i.reposts<CAP).sort((a,b)=>b.velocity*(0.5+b.reposts/CAP)-a.velocity*(0.5+a.reposts/CAP)).slice(0,6);}
+function recentlyMaxed(it){return it.maxedAt && Date.now()-it.maxedAt<15*60000;}
+
+/* ---------- badges ---------- */
+const BADGES = [
+ {id:'og',n:'OG Digger',d:'Joined among the first 1,000 users',t:m=>m.joinedNo<=1000},
+ {id:'first',n:'First Shovel',d:'First person to dig up a find',t:m=>Object.values(m.reposts).some(p=>p===1)},
+ {id:'ten',n:'Before 10',d:'One of the first 10 reposts on a find',t:m=>Object.values(m.reposts).some(p=>p<=10)},
+ {id:'early',n:'Early Ear',d:'Top 100 on a find that maxed out',t:m=>Object.entries(m.reposts).some(([id,p])=>{const it=byId(id);return it&&it.reposts>=CAP&&p<=100;})},
+ {id:'gold',n:'Gold Finder',d:'Reposted a find now heating up in Gold Nuggets',t:m=>heating().some(it=>m.reposts[it.id])},
+ {id:'crate',n:'Crate Keeper',d:'Saved 10 songs to your crate',t:m=>Object.keys(m.saved||{}).length>=10},
+ {id:'hopper',n:'Genre Hopper',d:'Reposted in 5 different genres',t:m=>new Set(Object.keys(m.reposts).map(id=>(byId(id)||{}).sub)).size>=5},
+ {id:'deep',n:'Deep Digger',d:'Heard 50 new songs',t:m=>m.totalDug>=50},
+ {id:'roll',n:'On a Roll',d:'3-day dig streak',t:m=>m.streak>=3},
+ {id:'k',n:'1K Club',d:'1,000 Starting Small Strat points',t:()=>points()>=1000},
+ {id:'maker',n:'Showed Your Work',d:'Posted a song you made',t:()=>S.items.some(i=>i.creator&&i.postedBy===S.me.handle&&i.mine)}
+];
+function badgeSVG(b,earned){const r=rng(b.id);const h=Math.floor(r()*360);const fill=earned?'#e8b64c':'#2a2c31';const ink=earned?'#1a1205':'#8e9197';
+  const label=b.n.split(' ').map(w=>w[0]).join('').slice(0,2);
+  return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 42 13.5v21L24 45 6 34.5v-21z" fill="${fill}" ${earned?'style="filter:drop-shadow(0 0 6px rgba(232,182,76,.55))"':''}/><path d="M24 9 37 16.5v15L24 39 11 31.5v-15z" fill="none" stroke="${ink}" stroke-opacity=".35"/><text x="24" y="29" text-anchor="middle" font-family="Bricolage Grotesque,Arial Black,sans-serif" font-weight="800" font-size="13" fill="${ink}">${label}</text></svg>`;}
+function checkBadges(){let got=[];BADGES.forEach(b=>{if(!S.me.badges[b.id]&&b.t(S.me)){S.me.badges[b.id]=Date.now();got.push(b);}});
+  got.forEach(b=>toast(`${badgeSVG(b,true)}<span>Badge earned: ${esc(b.n)}</span>`,'gold'));if(got.length)save();}
+
+/* ---------- toasts ---------- */
+function toast(html,kind){const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');t.innerHTML=html;const box=$('#toasts');box.appendChild(t);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>t.remove(),3400);}
+
+/* ---------- previews: Apple Music 30s previews + YouTube hot clips ---------- */
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const prevAudio=new Audio();prevAudio.preload='none';let nowKey=null;
+function isOn(key){return nowKey===key&&!prevAudio.paused;}
+function syncPlayBtns(){document.querySelectorAll('[data-pkey]').forEach(b=>{const on=isOn(b.dataset.pkey);b.innerHTML=ic(on?'pause':'play')+(b.dataset.label?(on?'Pause':b.dataset.label):'');b.setAttribute('aria-pressed',on);});
+  const f=document.querySelector('.flip');if(f)f.classList.toggle('playing',!!flipCur&&isOn('i'+flipCur));}
+function playUrl(key,url){closeYT();
+  if(nowKey===key){if(prevAudio.paused)prevAudio.play().catch(()=>{});else prevAudio.pause();syncPlayBtns();return;}
+  document.querySelectorAll('[data-prog]').forEach(x=>x.style.width='0');
+  nowKey=key;prevAudio.src=url;prevAudio.play().catch(()=>toast('That preview wouldn’t play here. Open the downloaded copy, or use the Apple Music link.'));syncPlayBtns();}
+prevAudio.addEventListener('timeupdate',()=>{const b=document.querySelector(`[data-prog="${nowKey}"]`);if(b&&prevAudio.duration)b.style.width=(prevAudio.currentTime/prevAudio.duration*100)+'%';});
+prevAudio.addEventListener('play',syncPlayBtns);prevAudio.addEventListener('pause',syncPlayBtns);
+prevAudio.addEventListener('ended',()=>{if(nowKey&&nowKey[0]==='d'){const n=+nowKey.slice(1)+1;if(DOOM.tracks[n]){playUrl('d'+n,DOOM.tracks[n].preview);return;}}nowKey=null;syncPlayBtns();});
+// Apple's iTunes Search API, called with JSONP so it works from a plain file
+function itunes(term,limit){return new Promise(res=>{const cb='nicheJ'+Math.random().toString(36).slice(2);let done=false;
+  const fin=v=>{if(done)return;done=true;delete window[cb];res(v);};window[cb]=d=>fin((d&&d.results)||[]);
+  const sc=document.createElement('script');sc.src=`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=US&callback=${cb}`;
+  sc.onerror=()=>fin(null);document.head.appendChild(sc);setTimeout(()=>fin(null),8000);});}
+const norm=s=>(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+async function playItemPreview(id){const it=byId(id),key='i'+id;
+  if(it.preview)return playUrl(key,it.preview);
+  const b=document.querySelector(`[data-pkey="${key}"]`);if(b)b.innerHTML=ic('play')+'Loading…';
+  const rs=await itunes(it.by+' '+it.title,10);
+  if(!rs){toast('Couldn’t reach Apple Music from here. Open the downloaded copy to hear previews.');syncPlayBtns();return;}
+  const a=norm(it.by).slice(0,6),t=norm(it.title).slice(0,6);
+  const hit=rs.find(r=>r.previewUrl&&norm(r.artistName).includes(a)&&norm(r.trackName).includes(t))||rs.find(r=>r.previewUrl&&norm(r.artistName).includes(a));
+  if(!hit){toast('No Apple Music preview found for that one.');syncPlayBtns();return;}
+  it.preview=hit.previewUrl;it.appleUrl=hit.trackViewUrl;save();refreshActs(id);playUrl(key,it.preview);}
+function ytId(url){try{const u=new URL(url);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1).split('/')[0]||null;
+  if(u.hostname.includes('youtube.')){if(u.searchParams.get('v'))return u.searchParams.get('v');const m=u.pathname.match(/\/(shorts|embed|live)\/([\w-]{6,})/);if(m)return m[2];}}catch(e){}return null;}
+function ytTime(url){try{const t=new URL(url).searchParams.get('t');if(!t)return 0;const m=t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);if(m)return(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);}catch(e){}return 0;}
+function parseTime(v){v=(v||'').trim();if(!v)return 0;if(/^\d+$/.test(v))return +v;const p=v.split(':').map(Number);if(p.length>3||p.some(x=>isNaN(x)))return null;return p.reduce((a,b)=>a*60+b,0);}
+function ytEmbed(vid,start){const o=/^https?:/.test(location.origin)?'&origin='+encodeURIComponent(location.origin):'';
+  return `<div class="ytwrap"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(vid)}?start=${start}&end=${start+15}&autoplay=1&playsinline=1&rel=0${o}" title="YouTube hot clip" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p class="hint" style="margin:6px 0 0">Blank or “Error 153”? Settings has a note on opening Niche so YouTube plays.</p>`;}
+let ytOpen=null;
+function closeYT(){if(!ytOpen)return;const id=ytOpen;ytOpen=null;const el=document.querySelector(`[data-yt="${id}"]`);if(el)el.innerHTML='';if(byId(id))refreshActs(id);}
+function playYT(id){const it=byId(id);if(ytOpen===id){closeYT();return;}closeYT();prevAudio.pause();
+  const el=document.querySelector(`[data-yt="${id}"]`);if(!el)return;el.innerHTML=ytEmbed(it.yt,it.ytStart||0);ytOpen=id;it.plays=(it.plays||0)+1;save();refreshActs(id);
+  const cap=document.querySelector(`[data-plays="${id}"]`);if(cap)cap.textContent=`${it.plays} play${it.plays===1?'':'s'} on Niche`;}
+
+/* ---------- app view state ---------- */
+const view={tab:'dig',cat:'music',sub:'All',lane:'flip'};
+let flipCur=null;const skipped=new Set();
+
+function meterHTML(it){const pct=Math.min(100,it.reposts/CAP*100);const maxed=it.reposts>=CAP;
+  return `<div class="bar"><i style="width:${pct}%"></i></div><div class="lbl num"><span><b>${fmt(it.reposts)}</b> / 1,000 reposts</span><span>${maxed?'Maxed out · graduated to Gold Nuggets':fmt(CAP-it.reposts)+' spots left'}</span></div>`;}
+function spotHTML(it){const pos=S.me.reposts[it.id];if(!pos)return '';const after=it.reposts-pos;
+  return `<div class="spot num"><span>You dug this up at <b>#${fmt(pos)}</b></span><span>+${fmt(after)} pts</span></div>`;}
+function actsHTML(it){const pos=S.me.reposts[it.id],maxed=it.reposts>=CAP;let h='';
+  if(pos) h+=`<button class="btn done" disabled>${ic('dig')}Reposted</button>`;
+  else if(maxed) h+=`<button class="btn" disabled>Maxed out</button>`;
+  else h+=`<button class="btn primary" data-act="repost" data-id="${it.id}">${ic('dig')}${S.me.freeLeft>0?'Repost':'Repost (watch ad)'}</button>`;
+  if(it.yt){const on=ytOpen===it.id;h+=`<button class="btn" data-act="yt" data-id="${it.id}">${ic(on?'x':'play')}${on?'Close clip':'15s hot clip'}</button>`;}
+  else if(it.cat==='music'){const key='i'+it.id,on=isOn(key);h+=`<button class="btn" data-act="prev" data-id="${it.id}" data-pkey="${key}" data-label="30s preview" aria-pressed="${on}">${ic(on?'pause':'play')}${on?'Pause':'30s preview'}</button>`;}
+  const sv=!!(S.me.saved||{})[it.id];h+=`<button class="btn${sv?' saved':''}" data-act="save" data-id="${it.id}" aria-pressed="${sv}">${ic(sv?'saved':'save')}${sv?'Saved':'Save'}</button>`;
+  const href=listenLink(it);h+=`<a class="btn ghost" href="${esc(href)}" target="_blank" rel="noopener">${ic('ext')}${esc(platform(href))}</a>`;
+  return h;}
+function clipHTML(it){
+  if(it.yt)return `<div class="clipcap"><span>Hot clip <b>${mmss(it.ytStart||0)}–${mmss((it.ytStart||0)+15)}</b> · picked by @${esc(it.postedBy)}</span><span class="num" data-plays="${it.id}">${it.plays||0} play${it.plays===1?'':'s'} on Niche</span></div><div data-yt="${it.id}" style="margin:0 12px"></div>`;
+  if(it.cat==='music')return `<div class="clipcap"><span>30-second preview from Apple Music</span></div><div class="dprog" style="margin:5px 12px 0"><i data-prog="i${it.id}"></i></div>`;
+  return '';}
+function cardHTML(it){
+  return `<article class="find" data-id="${it.id}">
+   <div class="top"><div class="art" style="${artStyle(it)}">${artText(it)}</div>
+    <div><div class="meta"><span class="tag">${esc(it.sub)}</span>${it.creator?'<span class="tag creator">Creator</span>':''}<span>@${esc(it.postedBy)} · ${ago(it.postedAt)}</span></div>
+    <h3>${esc(it.title)}</h3><p class="by">${esc(it.by)}</p></div></div>
+   ${clipHTML(it)}
+   <div class="meter${it.reposts>=CAP?' maxed':''}" data-meter="${it.id}">${meterHTML(it)}</div>
+   <div data-spot="${it.id}">${spotHTML(it)}</div>
+   <div class="actions" data-acts="${it.id}">${actsHTML(it)}</div>
+  </article>`;}
+function refreshActs(id){const it=byId(id);document.querySelectorAll(`[data-acts="${id}"]`).forEach(el=>el.innerHTML=actsHTML(it));}
+
+/* ---------- screens ---------- */
+function genreChips(){const doom=view.cat==='doom';
+  return `<div class="chips" role="group" aria-label="Genre">${['All',...GENRES].map(s=>`<button class="chip" data-act="sub" data-v="${esc(s)}" aria-pressed="${!doom&&view.sub===s}">${esc(s)}</button>`).join('')}<button class="chip" data-act="cat" data-v="doom" aria-pressed="${doom}">Spotlight: MF DOOM</button></div>`;}
+function laneHTML(){const L=[['flip','Crate Flip'],['finds','Feed'],['creators','From artists']];
+  return `<div class="lane" role="group" aria-label="How to dig">${L.map(([k,n])=>`<button data-act="lane" data-v="${k}" aria-pressed="${view.lane===k}">${n}</button>`).join('')}</div>`;}
+function renderDig(){
+  const m=S.me,pct=Math.min(100,m.dugToday/m.goal*100);
+  const head=`<div class="goalbar"><div class="row1"><span>Heard today <b class="num" style="color:var(--ink)" id="dugN">${m.dugToday} / ${m.goal}</b></span>
+     <span style="display:flex;gap:6px"><span class="pill">${ic('flame')}<span class="num">${m.streak}-day streak</span></span><span class="pill num" id="freeN">${m.freeLeft} free reposts</span></span></div>
+     <div class="track"><i id="dugBar" style="width:${pct}%"></i></div></div>
+   ${genreChips()}`;
+  if(view.cat==='doom')return head+renderDoom();
+  if(view.lane==='flip')return head+laneHTML()+`<div id="flip">${flipHTML()}</div>
+   <p class="hint" style="text-align:center;margin-top:14px">Least-heard songs come up first. Full songs open in ${esc(svcName())}; the 30-second previews come from Apple. Keep one playing and Skip or Save rolls straight into the next song.</p>`;
+  const list=S.items.filter(it=>it.cat==='music'&&(view.sub==='All'||it.sub===view.sub)&&(view.lane==='creators'?it.creator:!it.creator)&&(it.reposts<CAP||recentlyMaxed(it)))
+    .sort((a,b)=>b.postedAt-a.postedAt);
+  const where=view.sub==='All'?'any genre':view.sub;
+  return head+laneHTML()+`
+   ${list.length?list.map(cardHTML).join(''):`<div class="empty">${SHOVEL}<p>No songs in ${esc(where)} ${view.lane==='creators'?'from artists ':''}yet.<br>Post one and grab the #1 spot.</p><button class="btn primary" data-act="tab" data-v="post">Post a song</button></div>`}
+   <p class="hint" style="text-align:center;margin-top:18px">Full songs open in ${esc(svcName())}; the 30-second previews come from Apple. YouTube posts play a 15-second hot clip picked by whoever posted it.</p>`;
+}
+
+/* ---------- Crate Flip: one unheard song at a time, fewest reposts first ---------- */
+function flipList(){const m=S.me;
+  return S.items.filter(it=>it.cat==='music'&&(view.sub==='All'||it.sub===view.sub)&&it.reposts<CAP&&!m.reposts[it.id]&&!(m.saved||{})[it.id]&&!skipped.has(it.id))
+    .sort((a,b)=>((m.dug[a.id]?1:0)-(m.dug[b.id]?1:0))||(a.reposts-b.reposts));}
+function flipHTML(){
+  const list=flipList();const it=list.find(x=>x.id===flipCur)||list[0];
+  if(!it){flipCur=null;const where=view.sub==='All'?'the crate':view.sub;
+    return `<div class="empty">${SHOVEL}<p>You’ve flipped through everything in ${esc(where)}.<br>Try another genre, or post a song nobody’s found yet.</p>
+     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${skipped.size?'<button class="btn" data-act="reflip">Flip again</button>':''}<button class="btn primary" data-act="tab" data-v="post">Post a song</button></div></div>`;}
+  flipCur=it.id;const key='i'+it.id,on=isOn(key),sv=!!(S.me.saved||{})[it.id],href=listenLink(it);
+  const play=it.yt?`<button class="bigplay" data-act="yt" data-id="${it.id}" aria-label="Play 15-second hot clip">${ic('play')}15s</button>`
+    :`<button class="bigplay" data-act="prev" data-id="${it.id}" data-pkey="${key}" aria-label="Play 30-second preview" aria-pressed="${on}">${ic(on?'pause':'play')}</button>`;
+  return `<article class="flip${on?' playing':''}" data-fid="${it.id}">
+   <div class="stage"><div class="disc" style="--lbl:hsl(${it.hue} 70% 55%)"><i></i></div><div class="sleeve" style="${artStyle(it)}">${artText(it)}</div>${play}</div>
+   <div class="flip-body">
+    <div class="meta"><span class="tag">${esc(it.sub)}</span>${it.creator?'<span class="tag creator">Artist upload</span>':''}<span>dug up by @${esc(it.postedBy)} · ${ago(it.postedAt)}</span></div>
+    <h3>${esc(it.title)}</h3><p class="by">${esc(it.by)}</p>
+    <p class="rare num" data-rare="${it.id}">${rareText(it)}</p>
+    ${it.yt?`<div data-yt="${it.id}"></div>`:`<div class="dprog"><i data-prog="${key}"></i></div>`}
+    <div class="meter" data-meter="${it.id}">${meterHTML(it)}</div>
+    <div class="flip-acts">
+     <button class="btn" data-act="skip" data-id="${it.id}">${ic('skip')}Skip</button>
+     <button class="btn${sv?' saved':''}" data-act="keep" data-id="${it.id}">${ic(sv?'saved':'save')}${sv?'Saved':'Save'}</button>
+     <button class="btn primary" data-act="repost" data-id="${it.id}">${ic('dig')}Repost #${fmt(it.reposts+1)}</button>
+    </div>
+    <div class="flip-foot"><span class="num">${list.length-1} more in ${esc(view.sub==='All'?'the crate':view.sub)}</span><a href="${esc(href)}" target="_blank" rel="noopener">${ic('ext')}Full song on ${esc(platform(href))}</a></div>
+   </div></article>`;}
+function rareText(it){return it.reposts<=1?`Nobody else has reposted this yet. You’d be <b>#2</b>.`
+  :`Only <b>${fmt(it.reposts)}</b> people have reposted this. You’d be <b>#${fmt(it.reposts+1)}</b>.`;}
+function refreshFlip(){const el=$('#flip');if(!el)return;closeYT();prevAudio.pause();nowKey=null;el.innerHTML=flipHTML();if(flipCur)markDug(flipCur);}
+function advanceFlip(){const wasOn=!prevAudio.paused&&nowKey==='i'+flipCur;skipped.add(flipCur);flipCur=null;refreshFlip();
+  if(wasOn&&flipCur&&!byId(flipCur).yt)playItemPreview(flipCur);}
+function toggleSave(id){const m=S.me;m.saved=m.saved||{};const it=byId(id);
+  if(m.saved[id]){delete m.saved[id];toast('Removed from your crate.');}else{m.saved[id]=Date.now();toast(`${ic('saved')}<span>Saved “${esc(it.title)}” to your crate.</span>`);}
+  save();checkBadges();refreshActs(id);}
+function rowItem(it,rank,right,sub){return `<div class="row"><div class="rk num">${rank}</div><div class="art sm" style="${artStyle(it)}">${artText(it)}</div>
+  <div><div class="t">${esc(it.title)}</div><div class="s">${esc(it.by)} · ${esc(it.sub)}${sub?' · '+sub:''}</div></div><div>${right}</div></div>`;}
+function renderNuggets(){
+  const heat=heating();
+  const artists={};S.items.filter(i=>i.cat==='music'&&i.reposts<CAP).forEach(i=>{const a=artists[i.by]||(artists[i.by]={n:i.by,v:0,r:0,c:0,it:i});a.v+=i.velocity;a.r+=i.reposts;a.c++;});
+  const top=Object.values(artists).sort((a,b)=>b.v*(1+b.r/CAP)-a.v*(1+a.r/CAP)).slice(0,5);
+  const maxed=S.items.filter(i=>i.maxedAt).sort((a,b)=>b.maxedAt-a.maxedAt).slice(0,8);
+  return `<h2 class="pageh" style="color:var(--gold)">Gold Nuggets</h2><p class="subh">What’s catching fire right now. Get in before it hits 1,000.</p>
+   <h3 class="sec">Heating up</h3>
+   ${heat.map((it,i)=>rowItem(it,i+1,S.me.reposts[it.id]?`<span class="pill gold num">#${S.me.reposts[it.id]}</span>`:`<button class="btn primary" data-act="repost" data-id="${it.id}">Repost</button>`,`<span class="num">${fmt(it.reposts)}/1,000 · +${Math.round(it.velocity*38)}/hr</span>`)).join('')}
+   <h3 class="sec">Artists on the rise</h3>
+   ${top.map((a,i)=>`<div class="row"><div class="rk num">${i+1}</div><div class="art sm" style="${artStyle(a.it)}">${esc(initials(a.n))}</div><div><div class="t">${esc(a.n)}</div><div class="s num">${fmt(a.r)} reposts across ${a.c} find${a.c>1?'s':''}</div></div><a class="btn ghost" style="padding:6px 12px;font-size:12.5px" href="${esc(svc().search(a.n))}" target="_blank" rel="noopener">Listen</a></div>`).join('')}
+   <h3 class="sec">Maxed out</h3>
+   <p class="subh" style="margin:0 0 4px">Hit the cap and graduated. Respect to whoever dug them up.</p>
+   ${maxed.map((it,i)=>rowItem(it,'',`<span class="pill gold">1,000</span>`,`${ago(it.maxedAt)} · first: @${esc(it.postedBy)}${S.me.reposts[it.id]?` · you #${S.me.reposts[it.id]}`:''}`)).join('')}`;
+}
+/* ---------- Post: search the streaming catalog, or fall back to YouTube / a pasted link ---------- */
+let postMode='search',postResults=[],postPick=null,postQ='',postStatus='idle';
+function mapGenre(g){g=(g||'').toLowerCase();
+  if(/indie|alternative/.test(g))return 'Indie'; if(/hip-hop|rap/.test(g))return 'Hip-hop'; if(/electronic|dance|house|techno|ambient/.test(g))return 'Electronic';
+  if(/jazz/.test(g))return 'Jazz'; if(/country|americana/.test(g))return 'Country'; if(/r&b|soul|funk/.test(g))return 'R&B';
+  if(/folk|singer/.test(g))return 'Folk'; if(/punk/.test(g))return 'Punk'; if(/rock|metal/.test(g))return 'Rock'; if(/pop/.test(g))return 'Pop'; return null;}
+const artOf=r=>(r.artworkUrl100||'').replace('100x100','300x300').replace(/['"()\\]/g,'');
+function resThumb(r){const a=artOf(r);return a?`<img src="${esc(a)}" alt="" loading="lazy">`:'<span class="ph"></span>';}
+function resultsHTML(){
+  if(postPick){const r=postPick;return `<div class="picked">${resThumb(r)}<div><div class="eyebrow" style="margin:0 0 2px">You’re posting</div><div class="t">${esc(r.trackName)}</div><div class="s">${esc(r.artistName)}${r.collectionName?' · '+esc(r.collectionName):''}</div></div><button type="button" class="btn" data-act="runpick">Change</button></div>`;}
+  const toLink=`<button type="button" class="btn" data-act="pmode" data-v="link">${ic('play')}Post from YouTube instead</button>`;
+  if(postStatus==='loading')return '<p class="hint">Searching…</p>';
+  if(postStatus==='failed')return `<div class="notice">Couldn’t reach the music catalog from here. Song search works in the downloaded copy of Niche. You can still post this one from YouTube or a pasted link.</div>${toLink}`;
+  if(postStatus==='done'&&!postResults.length)return `<div class="notice">No songs found for “${esc(postQ)}”. Check the spelling, or if it isn’t on streaming yet, post it from YouTube.</div>${toLink}`;
+  if(!postResults.length)return '';
+  return `<p class="hint" style="margin:4px 0 2px">Tap play to check it’s the right version, then pick it.</p>`
+   +postResults.map((r,i)=>`<div class="res">${resThumb(r)}<div><div class="t">${esc(r.trackName)}</div><div class="s">${esc(r.artistName)}${r.collectionName?' · '+esc(r.collectionName):''}${r.releaseDate?' · '+r.releaseDate.slice(0,4):''}</div></div>
+     ${r.previewUrl?`<button type="button" class="playbtn" data-act="rprev" data-i="${i}" data-pkey="r${i}" aria-label="Play preview of ${esc(r.trackName)}">${ic(isOn('r'+i)?'pause':'play')}</button>`:'<span></span>'}
+     <button type="button" class="btn primary" data-act="rpick" data-i="${i}">Pick</button></div>`).join('')
+   +`<div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="hint">Not in the list?</span>${toLink}</div>`;}
+function paintResults(){const el=$('#pResults');if(el)el.innerHTML=resultsHTML();}
+async function runSearch(){const q=$('#pQ').value.trim();if(q.length<2){$('#pErr').textContent='Type a song or artist to search.';return;}
+  $('#pErr').textContent='';postQ=q;postPick=null;postStatus='loading';postResults=[];paintResults();
+  const rs=await itunes(q,25);if(q!==postQ)return;
+  if(!rs){postStatus='failed';paintResults();return;}
+  const seen=new Set();postResults=rs.filter(r=>r.trackName&&r.trackViewUrl).filter(r=>{const k=(r.trackName+'|'+r.artistName).toLowerCase().replace(/\s*\((clean|explicit)\)/g,'');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,12);
+  postStatus='done';paintResults();}
+function pickResult(i){postPick=postResults[i];if(!postPick)return;prevAudio.pause();nowKey=null;paintResults();
+  const g=mapGenre(postPick.primaryGenreName);if(g)$('#pSub').value=g;$('#pErr').textContent='';}
+function renderPost(){const s=postMode==='search';
+  return `<h2 class="pageh">Post a song</h2><p class="subh">Find a song nobody’s talking about yet. You’ll hold the #1 spot.</p>
+  <div class="lane" style="grid-template-columns:1fr 1fr" role="group" aria-label="Where the song comes from">
+   <button type="button" data-act="pmode" data-v="search" aria-pressed="${s}">Search songs</button>
+   <button type="button" data-act="pmode" data-v="link" aria-pressed="${!s}">YouTube or a link</button></div>
+  <form id="postForm" novalidate>
+   <div class="${s?'':'hidden'}">
+    <div class="field"><label for="pQ">Song or artist</label>
+     <div style="display:flex;gap:8px"><input id="pQ" type="search" placeholder="e.g. Vampire Empire Big Thief" autocomplete="off" value="${esc(postQ)}" style="flex:1;min-width:0"><button type="button" class="btn" id="pGo">Search</button></div>
+     <span class="hint">Results come from the Apple Music catalog. Whatever you pick opens in each listener’s own app: Spotify, Apple Music or Amazon Music.</span></div>
+    <div id="pResults">${resultsHTML()}</div>
+   </div>
+   <div class="${s?'hidden':''}">
+   <div class="field"><label for="pLink">Link</label><input id="pLink" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"><span class="hint" id="pPlat">Paste a YouTube link to pick a 15-second hot clip. SoundCloud and Bandcamp links work too.</span></div>
+   <div class="field hidden" id="pYtWrap"><label for="pStart">Hot clip starts at</label>
+    <div style="display:flex;gap:8px"><input id="pStart" placeholder="1:12" inputmode="numeric" style="flex:1"><button type="button" class="btn" id="pPrev">${ic('play')}Preview</button></div>
+    <span class="hint">Pick the 15 seconds that hit hardest. Niche plays that part of the video in YouTube’s own player.</span><div id="pYt"></div></div>
+   <div class="field"><label for="pTitle">Song</label><input id="pTitle" maxlength="70" placeholder="Song title"></div>
+   <div class="field"><label for="pBy">Artist</label><input id="pBy" maxlength="50" placeholder="Who made it"></div>
+   </div>
+   <div class="field"><label for="pSub">Genre</label><select id="pSub">${GENRES.map(s=>`<option ${s===view.sub?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+   <label class="toggle" for="pMine"><input id="pMine" type="checkbox">I made this song (post to From artists)</label>
+   <p class="err" id="pErr" role="alert"></p>
+   <button class="btn primary wide" type="submit">${ic('dig')}Post and claim #1</button>
+  </form>`;
+}
+function renderRanks(){
+  const me={h:S.me.handle||'you',p:points(),me:true};const rows=[...S.board,me].sort((a,b)=>b.p-a.p);const myRank=rows.indexOf(me)+1;
+  const d=new Date();const left=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-d.getDate();const month=d.toLocaleString('en-US',{month:'long'});
+  return `<h2 class="pageh">Ranks</h2><p class="subh">Starting Small Strat: every repost that comes after yours counts toward your score.</p>
+   <div class="card prize"><h3>${month} prize</h3><p>Top digger wins a Niche Dig Club hoodie and the Gold Shovel badge. ${left} day${left===1?'':'s'} left.</p></div>
+   <div class="stats"><div class="stat"><strong class="num">${fmt(me.p)}</strong><span>Your points</span></div><div class="stat"><strong class="num">#${myRank}</strong><span>Your rank</span></div>
+    <div class="stat"><strong class="num">${Object.keys(S.me.reposts).length}</strong><span>Finds</span></div><div class="stat"><strong class="num">${bestSpot()?'#'+bestSpot():'—'}</strong><span>Best spot</span></div></div>
+   <div class="card"><b>How points work</b><p>Repost a song at #12. If it reaches 400 reposts, the 388 that came after you are your points. The earlier you dig, the more you score.</p></div>
+   <h3 class="sec">Leaderboard</h3>
+   ${rows.map((r,i)=>`<div class="row${r.me?' me':''}" style="grid-template-columns:24px 1fr auto"><div class="rk num">${i+1}</div><div class="t">@${esc(r.h)}${r.me?' (you)':''}</div><div class="num" style="font-weight:800">${fmt(r.p)}</div></div>`).join('')}`;
+}
+function renderMe(){
+  const m=S.me;const nm=m.name||'New Digger';
+  const counts={};Object.keys(m.reposts).forEach(id=>{const it=byId(id);if(it)counts[it.sub]=(counts[it.sub]||0)+1;});
+  const explored=Object.keys(counts).length;const mx=Math.max(1,...Object.values(counts));
+  const suggest=ALLSUBS.find(s=>!counts[s.sub]&&!m.niches.includes(s.sub))||ALLSUBS.find(s=>!counts[s.sub]);
+  const mine=Object.entries(m.reposts).map(([id,p])=>({it:byId(id),p})).filter(x=>x.it).sort((a,b)=>a.p-b.p);
+  const crate=Object.entries(m.saved||{}).map(([id,t])=>({it:byId(id),t})).filter(x=>x.it).sort((a,b)=>b.t-a.t);
+  return `<div class="banner" style="background:${BANNERS[m.banner]}"></div>
+   <div class="prof-top"><div class="avatar" style="background:${m.accent}">${esc(initials(nm)||'N')}</div>
+    <div class="btns"><button class="btn" data-act="edit">${ic('edit')}Edit profile</button></div></div>
+   <div class="prof-name">${esc(nm)}</div>
+   <div class="handle">@${esc(m.handle||'newdigger')} · <span style="color:${m.accent};font-weight:700">${esc(m.role)}</span> · user #${m.joinedNo}</div>
+   ${m.bio?`<p class="bio">${esc(m.bio)}</p>`:''}
+   ${m.niches.length?`<div class="chips" style="margin-top:10px">${m.niches.map(n=>`<span class="chip">${esc(n)}</span>`).join('')}</div>`:''}
+   <div class="stats"><div class="stat"><strong class="num">${fmt(m.totalDug)}</strong><span>Songs heard</span></div><div class="stat"><strong class="num">${crate.length}</strong><span>In crate</span></div>
+    <div class="stat"><strong class="num">${mine.length}</strong><span>Reposts</span></div><div class="stat"><strong class="num">${fmt(points())}</strong><span>Points</span></div></div>
+   <h3 class="sec">Your crate</h3>
+   ${crate.length?crate.map(x=>rowItem(x.it,'',`<a class="btn ghost" href="${esc(listenLink(x.it))}" target="_blank" rel="noopener">Play</a>`,ago(x.t))).join(''):'<p class="hint">Songs you save land here. Hit Save in Crate Flip on anything you want to come back to.</p>'}
+   <h3 class="sec">Badges</h3>
+   <div class="badges">${BADGES.map(b=>{const e=!!m.badges[b.id];return `<div class="badge ${e?'earned':'locked'}">${badgeSVG(b,e)}<b>${esc(b.n)}</b><span>${esc(b.d)}</span></div>`;}).join('')}</div>
+   <h3 class="sec">Taste map</h3>
+   <div class="card taste"><p style="margin:0 0 8px">You’ve reposted in <b>${explored}</b> of ${ALLSUBS.length} genres.</p>
+    ${Object.keys(counts).length?Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([s,n])=>`<div class="tr"><span>${esc(s)}</span><div class="track"><i style="width:${n/mx*100}%"></i></div><span class="num">${n}</span></div>`).join(''):'<p class="hint">Repost a few songs and your map fills in.</p>'}
+    ${suggest?`<button class="btn wide" style="margin-top:10px" data-act="jump" data-cat="${suggest.cat}" data-v="${esc(suggest.sub)}">Step out of your comfort zone: try ${esc(suggest.sub)}</button>`:''}</div>
+   <h3 class="sec">Your reposts</h3>
+   ${mine.length?mine.map(x=>rowItem(x.it,'#'+x.p,`<span class="num" style="font-weight:800;color:var(--gold)">+${fmt(x.it.reposts-x.p)}</span>`,`<span class="num">${fmt(x.it.reposts)}/1,000</span>`)).join(''):'<p class="hint">Nothing yet. Head to Dig and repost a song you’d bet on.</p>'}`;
+}
+
+/* ---------- MF DOOM spotlight: real 30-second previews from Apple Music ---------- */
+const DOOM={status:'idle',tracks:[]};
+const DOOM_FALLBACK=[['Accordion','Madvillainy'],['All Caps','Madvillainy'],['Rhinestone Cowboy','Madvillainy'],['Meat Grinder','Madvillainy'],['Figaro','Madvillainy'],['Doomsday','Operation: Doomsday'],['Rhymes Like Dimes','Operation: Doomsday'],['Hoe Cakes','MM..FOOD'],['Rapp Snitch Knishes','MM..FOOD'],['One Beer','MM..FOOD'],['Beef Rapp','MM..FOOD'],['Gazzillion Ear','Born Like This']];
+function renderDoom(){
+  return `<div class="card doomhead"><div class="eyebrow" style="margin:0 0 4px">Artist spotlight</div><h2>MF DOOM</h2>
+    <p>The villain. Masked rapper and producer behind Madvillainy, MM..FOOD and Operation: Doomsday. Previews are 30-second clips from Apple Music.</p></div>
+   <div id="doomList">${doomListHTML()}</div>`;}
+function doomListHTML(){
+  if(DOOM.status==='ready') return DOOM.tracks.map((t,i)=>`<div class="trk">
+     ${t.art?`<img src="${esc(t.art)}" alt="" loading="lazy">`:'<span class="ph"></span>'}
+     <div><div class="t">${esc(t.name)}</div><div class="s">${esc(t.artist)} · ${esc(t.album)}${t.year?' · '+t.year:''}</div>
+      <div class="s"><a href="${esc(svc()===SERVICES.apple?t.url:svc().search(t.name+' '+t.artist))}" target="_blank" rel="noopener">Listen on ${esc(svcName())}</a></div>
+      <div class="dprog"><i data-prog="d${i}"></i></div></div>
+     <button class="playbtn" data-act="doom" data-i="${i}" data-pkey="d${i}" aria-label="Play preview of ${esc(t.name)}">${ic(isOn('d'+i)?'pause':'play')}</button></div>`).join('')
+    +`<p class="hint" style="margin-top:12px">Previews provided by Apple Music. Apple picks which 30 seconds play.</p>`;
+  const list=DOOM_FALLBACK.map(([n,a])=>`<div class="trk"><span class="ph"></span><div><div class="t">${esc(n)}</div><div class="s">${esc(a)}</div></div>
+     <a class="btn ghost" style="padding:6px 12px;font-size:12.5px" href="${esc(svc().search(n+' MF DOOM'))}" target="_blank" rel="noopener">${esc(svcName())}</a></div>`).join('');
+  if(DOOM.status==='failed') return `<div class="notice">Couldn’t reach Apple Music from here. Hosted previews block outside audio, so open the downloaded copy of this page in your browser to hear the 30-second clips. The songs are below with links in the meantime.</div>${list}`;
+  return `<p class="hint">Loading previews from Apple Music…</p>`;}
+async function loadDoom(){
+  if(DOOM.status!=='idle')return;DOOM.status='loading';
+  const all=await Promise.all(['MF DOOM','Madvillain','DANGERDOOM'].map(t=>itunes(t,50)));
+  const got=all.filter(Boolean).flat(),ok=/doom|madvillain|viktor vaughn|king geedorah/i,seen=new Set();
+  DOOM.tracks=got.filter(r=>r.previewUrl&&ok.test(r.artistName||'')).filter(r=>{const k=(r.trackName+'|'+r.collectionName).toLowerCase().replace(/\s*\((clean|explicit)\)/g,'');if(seen.has(k))return false;seen.add(k);return true;})
+    .slice(0,40).map(r=>({name:r.trackName,artist:r.artistName,album:r.collectionName||'',year:(r.releaseDate||'').slice(0,4),art:(r.artworkUrl100||'').replace('100x100','200x200'),url:r.trackViewUrl||r.collectionViewUrl||'https://music.apple.com',preview:r.previewUrl}));
+  DOOM.status=DOOM.tracks.length?'ready':'failed';const el=$('#doomList');if(el)el.innerHTML=doomListHTML();
+}
+function playDoom(i){const t=DOOM.tracks[i];if(t)playUrl('d'+i,t.preview);}
+
+function render(){
+  const sc=$('#screen');const keep=sc.scrollTop;const same=sc.dataset.view===view.tab;
+  ytOpen=null; if(!prevAudio.paused)prevAudio.pause(); nowKey=null;
+  sc.innerHTML=({dig:renderDig,nuggets:renderNuggets,post:renderPost,ranks:renderRanks,me:renderMe})[view.tab]();
+  sc.dataset.view=view.tab; sc.scrollTop=same?keep:0;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===view.tab?'page':'false'));
+  $('#phone').style.setProperty('--acc',S.me.accent);
+  hdr(); if(view.tab==='dig'&&view.cat==='doom')loadDoom();
+  if(view.tab==='dig'&&view.cat!=='doom'){if(view.lane==='flip'){if(flipCur)markDug(flipCur);}else observe();} if(view.tab==='post')wirePost();
+}
+function hdr(){$('#hdrPts').innerHTML=`${ic('gem')}${fmt(points())} pts`;}
+
+/* dig counter: a find counts as dug once it's mostly on screen */
+let io=null;
+function observe(){if(io)io.disconnect();if(!('IntersectionObserver' in window))return;
+  io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)markDug(e.target.dataset.id);});},{root:$('#screen'),threshold:0.6});
+  document.querySelectorAll('.find').forEach(el=>io.observe(el));}
+function markDug(id){const m=S.me;if(!id||m.dug[id])return;
+  m.dug[id]=1;m.dugToday++;m.totalDug++;
+  if(m.dugToday===m.goal)toast(`${SHOVEL}<span>Daily dig goal hit. Streak safe.</span>`,'gold');
+  const n=$('#dugN'),b=$('#dugBar');if(n)n.textContent=`${m.dugToday} / ${m.goal}`;if(b)b.style.width=Math.min(100,m.dugToday/m.goal*100)+'%';
+  checkBadges();save();}
+
+/* ---------- actions ---------- */
+function repost(id){const it=byId(id);if(!it||S.me.reposts[id])return;
+  if(it.reposts>=CAP){toast('This one already maxed out. Find the next one.');return;}
+  if(S.me.freeLeft<=0){openAd(id);return;}
+  S.me.freeLeft--;doRepost(id);}
+function doRepost(id){const it=byId(id);it.reposts++;S.me.reposts[id]=it.reposts;if(it.reposts>=CAP&&!it.maxedAt)it.maxedAt=Date.now();
+  toast(`${SHOVEL}<span>You’re #${fmt(it.reposts)} on “${esc(it.title)}”. Every repost after you is a point.</span>`);
+  save();checkBadges();liveUpdate();hdr();const f=$('#freeN');if(f)f.textContent=S.me.freeLeft+' free reposts';
+  if(view.tab!=='dig')render();else if(flipCur===id)refreshFlip();}
+
+function sheet(html){const o=$('#overlay');o.innerHTML=`<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;paintIcons(o);const f=o.querySelector('input,button:not(.x)');if(f)f.focus();}
+function closeSheet(){$('#overlay').innerHTML='';adTimer&&clearInterval(adTimer);}
+let adTimer=null;
+function openAd(id){
+  sheet(`<button class="iconbtn x" data-act="close" aria-label="Close">${ic('x')}</button><h2>Out of free reposts</h2>
+   <p class="subh">You get 10 a day. Watch a short ad for one more. Ads only ever show up when you ask for extras.</p>
+   <div class="ad"><div class="who">Sponsored · House ad</div><h3>Dig Club Tee</h3><p class="hint" style="font-size:14px">Black tee, white shovel, glows in the dark. Made for people who heard it first.</p></div>
+   <button class="btn primary wide" id="adBtn" disabled>Claim in 5s</button>`);
+  let s=5;const b=$('#adBtn');adTimer=setInterval(()=>{s--;if(s<=0){clearInterval(adTimer);b.disabled=false;b.innerHTML=ic('dig')+'Claim extra repost';b.onclick=()=>{closeSheet();doRepost(id);};}else b.textContent=`Claim in ${s}s`;},1000);
+}
+function openEdit(){const m=S.me;
+  sheet(`<button class="iconbtn x" data-act="close" aria-label="Close">${ic('x')}</button><h2>Edit profile</h2><p class="subh">Make it look like you.</p>
+   <div class="field"><label for="eName">Name</label><input id="eName" maxlength="30" value="${esc(m.name)}"></div>
+   <div class="field"><label for="eHandle">Handle</label><input id="eHandle" maxlength="20" value="${esc(m.handle)}"><span class="hint">Letters, numbers, dots and underscores.</span></div>
+   <div class="field"><label for="eBio">Bio</label><textarea id="eBio" maxlength="160">${esc(m.bio)}</textarea></div>
+   <div class="field"><label for="eRole">I’m mostly a</label><select id="eRole">${['Discoverer','Digger','Creator'].map(r=>`<option ${r===m.role?'selected':''}>${r}</option>`).join('')}</select></div>
+   <div class="field"><span class="flabel">Banner</span><div class="swatches" id="eBan">${BANNERS.map((b,i)=>`<button type="button" class="sw" style="background:${b}" data-i="${i}" aria-label="Banner ${i+1}" aria-pressed="${i===m.banner}"></button>`).join('')}</div></div>
+   <div class="field"><span class="flabel">Accent</span><div class="swatches" id="eAcc">${ACCENTS.map(a=>`<button type="button" class="sw round" style="background:${a}" data-a="${a}" aria-label="Accent ${a}" aria-pressed="${a===m.accent}"></button>`).join('')}</div></div>
+   <p class="err" id="eErr" role="alert"></p>
+   <button class="btn primary wide" id="eSave">Save profile</button>`);
+  let ban=m.banner,acc=m.accent;
+  $('#eBan').onclick=e=>{const b=e.target.closest('.sw');if(!b)return;ban=+b.dataset.i;$('#eBan').querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+  $('#eAcc').onclick=e=>{const b=e.target.closest('.sw');if(!b)return;acc=b.dataset.a;$('#eAcc').querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+  $('#eSave').onclick=()=>{const h=$('#eHandle').value.trim().replace(/^@/,'');if(h&&!/^[A-Za-z0-9._]{2,20}$/.test(h)){$('#eErr').textContent='Handles need 2–20 letters, numbers, dots or underscores.';return;}
+    const old=m.handle;m.name=$('#eName').value.trim();m.handle=h||m.handle;m.bio=$('#eBio').value.trim();m.role=$('#eRole').value;m.banner=ban;m.accent=acc;
+    S.items.forEach(i=>{if(i.mine)i.postedBy=m.handle;});save();closeSheet();render();toast('Profile saved.');};
+}
+function openSettings(){const m=S.me;
+  sheet(`<button class="iconbtn x" data-act="close" aria-label="Close">${ic('x')}</button><h2>Settings</h2>
+   <button class="btn gold wide" style="margin:14px 0 6px" data-act="mission">${SHOVEL.replace('<svg','<svg style="width:18px;height:18px"')}Our mission</button>
+   <div class="field"><label for="sGoal">Daily dig goal</label><select id="sGoal">${[10,20,30,50].map(g=>`<option value="${g}" ${g===m.goal?'selected':''}>${g} finds a day</option>`).join('')}</select></div>
+   <div class="field"><span class="flabel">Open songs in</span><div class="svcs" id="sSvc">${svcButtons(m.service||'spotify')}</div><span class="hint">Previews are 30-second clips from Apple whichever you pick. Spotify and Amazon don’t offer public previews.</span></div>
+   <div class="card" style="margin-top:12px"><b>Reposts</b><p>${m.freeLeft} of 10 free reposts left today. Extras unlock with a short ad.</p></div>
+   <div class="card"><b>Getting previews to play</b><p>Previews and YouTube clips don’t play on the hosted Claude link. Open the downloaded file in Chrome, Safari or Edge. If YouTube shows “Error 153”, it wants a web address: open Terminal, go to the file’s folder with cd, run <code>python3 -m http.server</code>, then visit localhost:8000/index.html.</p></div>
+   <div class="card"><b>About Niche</b><p>Version 0.3 prototype. Artists and songs are real. Users, reposts and points are examples.</p></div>
+   <button class="btn wide" data-act="reset">Reset demo data</button>`);
+  $('#sGoal').onchange=e=>{m.goal=+e.target.value;save();render();};
+  $('#sSvc').onclick=e=>{const b=e.target.closest('.svc');if(!b)return;m.service=b.dataset.svc;save();$('#sSvc').querySelectorAll('.svc').forEach(x=>x.setAttribute('aria-pressed',x===b));render();toast(`Songs will open in ${esc(svcName())}.`);};
+}
+function openMission(){closeSheet();const o=$('#overlay');const ph=S.missionPhoto;
+  o.innerHTML=`<div class="mission" role="dialog" aria-modal="true" aria-label="Our mission">
+   <button class="iconbtn" data-act="close" aria-label="Close">${ic('x')}</button>
+   <span class="big glow">${SHOVEL}</span>
+   <h2>Our mission</h2><div class="kick">More culture · More range · More freedom</div>
+   <label class="photo" for="mPhoto">${ph?`<img src="${ph}" alt="Ethan and Eric holding shovels">`:`<span class="ph"><svg viewBox="0 0 120 80" aria-hidden="true"><g style="filter:drop-shadow(0 0 6px rgba(255,255,255,.7))"><g transform="translate(26 6) rotate(-18 16 34)">${SHOVEL.replace(/<\/?svg[^>]*>/g,'')}</g><g transform="translate(58 6) rotate(18 16 34)">${SHOVEL.replace(/<\/?svg[^>]*>/g,'')}</g></g></svg>Tap to add the photo of Ethan &amp; Eric holding shovels</span>`}</label>
+   <input id="mPhoto" type="file" accept="image/*" class="sr">
+   <p class="hint" style="text-align:center">${ph?'Tap the photo to swap it. ':''}Saved in this browser only.</p>
+   <p>Habit is comfortable. It’s also a cage. Same playlist on repeat, same ten artists the algorithm keeps serving you. Somewhere along the way it decided what you like, and you stopped arguing.</p>
+   <p>We built Niche to break that loop. Here, finding a new song is the whole point. The person who digs it up first gets the credit. And no song gets so big it drowns out everything else: every song caps at 1,000 reposts, then graduates and makes room for the next one.</p>
+   <p>Discoverers find their next favorite song. Diggers build a name on taste. Artists get heard by people who actually want something new. Everybody walks away with a little more range and a lot more freedom.</p>
+   <p>Grab a shovel.</p>
+   <div class="sig">Ethan &amp; Eric</div><div class="hint">Founders, Niche</div>
+   <div class="motto">Frick the coffee tables.</div>
+  </div>`;
+  $('#mPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const sc=Math.min(1,900/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      S.missionPhoto=c.toDataURL('image/jpeg',0.82);save();openMission();};img.src=rd.result;};rd.readAsDataURL(f);};
+}
+function openServicePick(){
+  sheet(`<button class="iconbtn x" data-act="close" aria-label="Close">${ic('x')}</button><h2>Where do you listen?</h2>
+   <p class="subh">Pick your streaming service. Every song you open on Niche will go straight there.</p>
+   <div class="svcs" id="pkSvc">${svcButtons(S.me.service)}</div>`);
+  $('#pkSvc').onclick=e=>{const b=e.target.closest('.svc');if(!b)return;S.me.service=b.dataset.svc;save();closeSheet();render();toast(`Songs will open in ${esc(svcName())}.`);};
+}
+function openOnboard(){let role='Discoverer';const picks=new Set();let svcPick=null;
+  sheet(`<span class="glow" style="display:block;width:44px;color:#fff">${SHOVEL}</span><h2 style="margin-top:8px">Welcome to Niche</h2>
+   <p class="subh">You’re user #742. That makes you an OG Digger.</p>
+   <span class="flabel">Where do you listen?</span>
+   <div class="svcs" id="oSvc">${svcButtons(null)}</div>
+   <p class="hint" style="margin:0 0 12px">Every song you open on Niche goes straight to this app. You can change it in Settings.</p>
+   <span class="flabel">How will you mostly use it?</span>
+   <div class="roles" id="oRoles">
+    <button type="button" class="role" data-r="Discoverer" aria-pressed="true"><b>Discoverer</b><span>I want new stuff to add some zest to my playlist.</span></button>
+    <button type="button" class="role" data-r="Digger" aria-pressed="false"><b>Digger</b><span>I find songs early and build a rep for it.</span></button>
+    <button type="button" class="role" data-r="Creator" aria-pressed="false"><b>Artist</b><span>I make music and want it heard.</span></button></div>
+   <div class="field"><span class="flabel">Which genres do you want to dig in?</span><div class="chips" id="oNiche" style="flex-wrap:wrap">${ALLSUBS.map(s=>`<button type="button" class="chip" data-s="${esc(s.sub)}" aria-pressed="false">${esc(s.sub)}</button>`).join('')}</div></div>
+   <div class="field"><label for="oName">Your name</label><input id="oName" maxlength="30" placeholder="e.g. Jordan"></div>
+   <div class="field"><label for="oHandle">Handle</label><input id="oHandle" maxlength="20" placeholder="e.g. jordandigs"></div>
+   <p class="err" id="oErr" role="alert"></p>
+   <button class="btn primary wide" id="oGo">${ic('dig')}Start digging</button>`);
+  $('#oRoles').onclick=e=>{const b=e.target.closest('.role');if(!b)return;role=b.dataset.r;$('#oRoles').querySelectorAll('.role').forEach(x=>x.setAttribute('aria-pressed',x===b));};
+  $('#oNiche').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const s=b.dataset.s;picks.has(s)?picks.delete(s):picks.add(s);b.setAttribute('aria-pressed',picks.has(s));};
+  $('#oSvc').onclick=e=>{const b=e.target.closest('.svc');if(!b)return;svcPick=b.dataset.svc;$('#oSvc').querySelectorAll('.svc').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#oErr').textContent='';};
+  $('#oGo').onclick=()=>{if(!svcPick){$('#oErr').textContent='Pick where you listen so songs open in the right app.';$('#oSvc').scrollIntoView({block:'center'});return;}
+    const h=$('#oHandle').value.trim().replace(/^@/,'');if(!/^[A-Za-z0-9._]{2,20}$/.test(h)){$('#oErr').textContent='Pick a handle: 2–20 letters, numbers, dots or underscores.';$('#oHandle').focus();return;}
+    const m=S.me;m.service=svcPick;m.name=$('#oName').value.trim()||h;m.handle=h;m.role=role;m.niches=[...picks];m.onboarded=true;
+    const first=ALLSUBS.find(s=>picks.has(s.sub));if(first){view.cat=first.cat;view.sub=first.sub;}
+    view.lane='flip';flipCur=null;
+    save();closeSheet();render();checkBadges();};
+}
+function wirePost(){
+  const cat={value:'music'},sub=$('#pSub'),link=$('#pLink');
+  link.oninput=()=>{const v=link.value.trim(),vid=ytId(v);$('#pPlat').textContent=v?('Detected: '+platform(v)+(vid?' · you can pick a hot clip':'')):'Paste a YouTube link to pick a 15-second hot clip.';
+    $('#pYtWrap').classList.toggle('hidden',!vid);if(vid&&!$('#pStart').value){const t=ytTime(v);if(t)$('#pStart').value=mmss(t);}if(!vid)$('#pYt').innerHTML='';};
+  $('#pPrev').onclick=()=>{const vid=ytId(link.value.trim()),st=parseTime($('#pStart').value);if(!vid)return;if(st===null){$('#pErr').textContent='Write the start time like 1:12.';return;}$('#pErr').textContent='';prevAudio.pause();$('#pYt').innerHTML=ytEmbed(vid,st);};
+  $('#pGo').onclick=runSearch;
+  $('#pQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runSearch();}};
+  $('#postForm').onsubmit=e=>{e.preventDefault();const err=$('#pErr');
+    if(postMode==='search'){
+      if(!postPick){err.textContent='Search for the song and pick it from the list, or switch to YouTube or a link.';$('#pQ').focus();return;}
+      const r=postPick,mine=$('#pMine').checked,title=r.trackName;
+      const it={id:'u'+Date.now(),cat:'music',sub:sub.value,title,by:r.artistName,postedBy:S.me.handle||'newdigger',reposts:1,velocity:0.6,postedAt:Date.now(),creator:mine,mine:true,
+        link:r.trackViewUrl,appleUrl:r.trackViewUrl,preview:r.previewUrl||undefined,art:artOf(r)||undefined,plays:0,hue:Math.floor(rng(title)()*360)};
+      S.items.push(it);S.me.reposts[it.id]=1;postPick=null;postResults=[];postQ='';postStatus='idle';save();
+      view.tab='dig';view.cat='music';view.sub=it.sub;view.lane=mine?'creators':'finds';render();
+      toast(`${SHOVEL}<span>Posted. You hold #1 on “${esc(title)}”.</span>`,'gold');checkBadges();return;}
+    const url=link.value.trim();
+    let ok=false;try{const u=new URL(url);ok=/^https?:$/.test(u.protocol);}catch(x){}
+    if(!ok){err.textContent='Paste a full link that starts with https://';link.focus();return;}
+    const title=$('#pTitle').value.trim(),by=$('#pBy').value.trim();
+    if(!title){err.textContent='Add the song title so people know what it is.';$('#pTitle').focus();return;}
+    if(!by){err.textContent='Add the artist.';$('#pBy').focus();return;}
+    const mine=$('#pMine').checked,vid=ytId(url),st=vid?parseTime($('#pStart').value):0;
+    if(vid&&st===null){err.textContent='Write the hot clip start like 1:12.';$('#pStart').focus();return;}
+    const it={id:'u'+Date.now(),cat:cat.value,sub:sub.value,title,by,postedBy:S.me.handle||'newdigger',reposts:1,velocity:0.6,postedAt:Date.now(),creator:mine,mine:true,link:url,yt:vid||undefined,ytStart:st||0,plays:0,hue:Math.floor(rng(title)()*360)};
+    S.items.push(it);S.me.reposts[it.id]=1;save();
+    view.tab='dig';view.cat='music';view.sub=it.sub;view.lane=mine?'creators':'finds';render();
+    toast(`${SHOVEL}<span>Posted. You hold #1 on “${esc(title)}”.</span>`,'gold');checkBadges();};
+}
+
+/* ---------- live simulation: other diggers reposting ---------- */
+const HANDLES=['cratedigga','lowfi_lou','basementbea','prairiepulse','vinylvic','tapehiss','b_side_bri','eric.digs','ethan.digs','moss.tapes','qwerty.quinn','sunroom_sam'];
+function liveUpdate(){
+  document.querySelectorAll('[data-meter]').forEach(el=>{const it=byId(el.dataset.meter);el.innerHTML=meterHTML(it);el.classList.toggle('maxed',it.reposts>=CAP);});
+  document.querySelectorAll('[data-spot]').forEach(el=>{el.innerHTML=spotHTML(byId(el.dataset.spot));});
+  document.querySelectorAll('[data-acts]').forEach(el=>{const h=actsHTML(byId(el.dataset.acts));if(el._h!==h){el.innerHTML=h;el._h=h;}});
+  document.querySelectorAll('[data-rare]').forEach(el=>{const it=byId(el.dataset.rare);el.innerHTML=rareText(it);
+    const rb=document.querySelector(`.flip [data-act="repost"][data-id="${it.id}"]`);if(rb)rb.innerHTML=it.reposts>=CAP?'Maxed out':ic('dig')+'Repost #'+fmt(it.reposts+1);});
+}
+function tick(){
+  const live=S.items.filter(i=>i.reposts<CAP);let event=null;
+  live.forEach(it=>{if(Math.random()<it.velocity*0.2){const add=1+Math.floor(Math.random()*it.velocity*2.2);const before=it.reposts;it.reposts=Math.min(CAP,it.reposts+add);
+    event={it,h:HANDLES[Math.floor(Math.random()*HANDLES.length)],pos:it.reposts};
+    if(it.reposts>=CAP&&before<CAP){it.maxedAt=Date.now();const p=S.me.reposts[it.id];
+      if(!$('#app').classList.contains('hidden'))toast(`${SHOVEL}<span>“${esc(it.title)}” just maxed out${p?` and you were #${p}`:''}. It graduated to Gold Nuggets.</span>`,p?'gold':'');}}});
+  S.board.forEach(b=>{if(Math.random()<0.3)b.p+=Math.floor(Math.random()*9);});
+  if(event){const t=$('#ticker');if(t)t.innerHTML=`<span class="live"></span><b>@${esc(event.h)}</b> dug up “${esc(event.it.title)}” by ${esc(event.it.by)} at <b>#${fmt(event.pos)}</b>`;}
+  if(!$('#app').classList.contains('hidden')){
+    if(view.tab==='dig')liveUpdate();else if(view.tab==='nuggets'||view.tab==='ranks'||view.tab==='me')render();
+    hdr();checkBadges();}
+  save();
+}
+setInterval(tick,2800);
+
+/* ---------- events ---------- */
+$('#phone').addEventListener('click',e=>{
+  const t=e.target.closest('[data-act],[data-tab]');if(!t)return;
+  if(t.dataset.tab){view.tab=t.dataset.tab;render();return;}
+  const a=t.dataset.act;
+  if(a==='close-bg'&&e.target!==t)return;
+  switch(a){
+    case 'repost':repost(t.dataset.id);break;
+    case 'prev':playItemPreview(t.dataset.id);break;
+    case 'yt':playYT(t.dataset.id);break;
+    case 'doom':playDoom(+t.dataset.i);break;
+    case 'cat':view.cat=t.dataset.v;view.sub='All';render();break;
+    case 'sub':view.cat='music';view.sub=t.dataset.v;flipCur=null;render();break;
+    case 'lane':view.lane=t.dataset.v;render();break;
+    case 'tab':view.tab=t.dataset.v;render();break;
+    case 'jump':view.tab='dig';view.cat='music';view.sub=t.dataset.v;view.lane='flip';flipCur=null;render();break;
+    case 'skip':advanceFlip();break;
+    case 'keep':toggleSave(t.dataset.id);advanceFlip();break;
+    case 'save':toggleSave(t.dataset.id);break;
+    case 'reflip':skipped.clear();flipCur=null;refreshFlip();break;
+    case 'pmode':{const q=$('#pQ');if(q)postQ=q.value.trim();postMode=t.dataset.v;render();break;}
+    case 'rprev':{const r=postResults[+t.dataset.i];if(r&&r.previewUrl)playUrl('r'+t.dataset.i,r.previewUrl);break;}
+    case 'rpick':pickResult(+t.dataset.i);break;
+    case 'runpick':postPick=null;paintResults();break;
+    case 'edit':openEdit();break;
+    case 'close':case 'close-bg':if(S.me.onboarded)closeSheet();break;
+    case 'mission':openMission();break;
+    case 'reset':prevAudio.pause();ytOpen=null;S=fresh();save();closeSheet();view.tab='dig';view.cat='music';view.sub='All';render();openOnboard();break;
+  }
+});
+$('#gear').addEventListener('click',openSettings);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#overlay').innerHTML&&S.me.onboarded)closeSheet();});
+document.querySelectorAll('[data-scroll]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();const el=document.getElementById(a.dataset.scroll);if(el)el.scrollIntoView({behavior:'smooth'});}));
+let wantMission=false;
+document.querySelectorAll('[data-open-mission]').forEach(a=>a.addEventListener('click',()=>{wantMission=true;}));
+
+function route(){
+  const app=location.hash==='#app';
+  $('#site').classList.toggle('hidden',app);$('#app').classList.toggle('hidden',!app);
+  if(app){render();if(!S.me.onboarded)openOnboard();else if(!S.me.service)openServicePick();else if(wantMission)openMission();wantMission=false;}
+  else{prevAudio.pause();ytOpen=null;if(location.hash==='#home'||!location.hash)window.scrollTo(0,0);}
+}
+window.addEventListener('hashchange',route);
+paintIcons();route();
+</script>
+
+</body></html>
