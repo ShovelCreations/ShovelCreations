@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050506">
 <title>Niche</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -93,7 +98,8 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
 .subh{color:var(--muted);margin:0 0 14px;font-size:14px}
 .sec{font-size:15px;font-family:var(--body);font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 6px}
 .goalbar{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:12px}
-.goalbar .row1{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:7px;gap:8px}
+.goalbar .row1{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:7px;gap:6px 8px}
+.goalbar .row1>:first-child{white-space:nowrap}
 .goalbar .row1 span{color:var(--muted);font-weight:600}
 .track{height:8px;border-radius:9px;background:#22242a;overflow:hidden}
 .track i{display:block;height:100%;background:var(--ink);box-shadow:0 0 10px rgba(255,255,255,.6);transition:width .3s}
@@ -200,9 +206,20 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
 .flip-foot a{color:var(--ink);font-weight:700;text-decoration:none;display:inline-flex;gap:5px;align-items:center}
 .flip-foot a svg{width:14px;height:14px}
 .svcs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 4px}
-.role.svc{text-align:center;padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:8px}
-.role.svc b{font-size:14px;line-height:1.15}
-.role.svc i{width:14px;height:14px;border-radius:50%;display:block}
+.role.svc{text-align:center;padding:16px 6px 13px;display:flex;flex-direction:column;align-items:center;gap:10px;transition:border-color .15s,background-color .15s,transform .1s}
+.role.svc b{font-family:var(--body);font-size:12.5px;font-weight:700;line-height:1.15}
+.role.svc .logo{width:30px;height:30px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.role.svc:hover{border-color:#44474d}
+.role.svc:active{transform:scale(.97)}
+.role.svc[aria-pressed="true"]{background:var(--raise)}
+.role.svc[aria-pressed="true"] .logo{transform:scale(1.1)}
+.logo{width:18px;height:18px;flex:none;display:block}
+.btn .logo{width:16px;height:16px}
+.listen-on .logo{width:15px;height:15px}
+.svcbtn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 13px 0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:700;transition:border-color .15s}
+.svcbtn:hover{border-color:#44474d}
+.svcbtn small{display:none}
+@media (max-width:420px){.svcbtn span{display:none}.svcbtn{width:36px;padding:0;justify-content:center}}
 .res{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .res img,.res .ph,.picked img,.picked .ph{width:48px;height:48px;border-radius:6px;object-fit:cover;background:#1c1d20;display:block}
 .res .t,.picked .t{font-weight:700;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -255,6 +272,51 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
 .photo .ph svg{width:120px;color:#fff;display:block;margin:0 auto 8px}
 .sig{font-family:var(--display);font-weight:800;font-size:18px;margin-top:4px}
 .motto{font-family:var(--display);font-weight:800;font-size:26px;text-align:center;margin:28px 0 6px}
+/* browser surfaces + phone fit */
+::selection{background:var(--gold);color:#1a1205}
+.screen,.sheet{scrollbar-width:thin;scrollbar-color:#2c2e33 transparent}
+#app{height:100vh;height:100dvh}
+.tabs{padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{position:relative;transition:color .15s,background-color .15s}
+.tabs button[aria-current="page"]::before{content:"";position:absolute;top:0;left:32%;right:32%;height:2px;border-radius:0 0 2px 2px;background:var(--ink)}
+.sheet{padding-bottom:calc(26px + env(safe-area-inset-bottom))}
+@media (max-width:480px){.phone{border:0}.flip-acts .btn svg{display:none}}
+
+/* desktop app: sidebar nav + one wide reading column */
+@media (min-width:1024px){
+  #app{background:var(--bg)}
+  .phone{max-width:none;border:0;display:grid;grid-template-columns:272px minmax(0,1fr);grid-template-rows:auto 1fr}
+  .apphead{grid-column:1;grid-row:1;flex-wrap:wrap;gap:18px;border-bottom:0;border-right:1px solid var(--line);padding:26px 18px 10px}
+  .apphead .brand{font-size:26px;width:100%}
+  .apphead .brand svg{width:28px;height:28px}
+  .apphead .right{margin-left:0;width:100%;display:grid;grid-template-columns:1fr auto;gap:8px}
+  .apphead .right .pill{grid-column:1/-1;justify-self:start;padding:6px 12px;font-size:13px}
+  .svcbtn{height:auto;padding:9px 12px;border-radius:14px;justify-content:flex-start;text-align:left}
+  .svcbtn span{display:flex;flex-direction:column;line-height:1.25}
+  .svcbtn small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+  .svcbtn .logo{width:24px;height:24px}
+  .apphead .iconbtn{width:auto;height:auto;border-radius:14px;padding:0 12px}
+  .tabs{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;border-top:0;border-right:1px solid var(--line);background:none;padding:6px 12px}
+  .tabs button{flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 14px;border-radius:12px;font-size:15px}
+  .tabs button:hover{background:var(--surface);color:var(--ink)}
+  .tabs button[aria-current="page"]{background:var(--raise)}
+  .tabs button[aria-current="page"]::before{content:none}
+  .screen{grid-column:2;grid-row:1/3;padding:40px max(48px,calc((100% - 780px)/2)) 72px}
+  .pageh{font-size:38px}
+  .subh{font-size:15px}
+  .flip{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+  .stage{height:auto;min-height:400px}
+  .flip-body{padding:24px 26px}
+  .flip h3{font-size:34px}
+  .flip-acts{margin-top:22px}
+  .find .top{grid-template-columns:104px 1fr}
+  .find .art{width:104px;height:104px}
+  .sheet-bg{align-items:center;justify-content:center;padding:32px}
+  .sheet{max-width:580px;max-height:88vh;border:1px solid var(--line);border-radius:22px;padding:28px 28px 30px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:rise .3s cubic-bezier(.2,.8,.2,1)}
+  .toasts{left:auto;right:28px;bottom:28px;width:360px}
+  .mission{padding:36px max(24px,calc((100% - 680px)/2)) 60px}
+}
+@keyframes rise{from{transform:translateY(14px);opacity:.4}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -318,7 +380,7 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
       <h2>Built so niche stays niche.</h2>
       <div class="grid4">
         <div class="panel"><h3>Crate Flip</h3><p>One song at a time, least-heard first. Keep the preview playing and it rolls straight into the next one.</p></div>
-        <div class="panel"><h3>Your crate</h3><p>Every song you save lands in one list, with a link to play it in full on Spotify or Apple Music.</p></div>
+        <div class="panel"><h3>Your crate</h3><p>Every song you save lands in one list, with a link to play it in full on Spotify, Apple Music, YouTube, SoundCloud or wherever you listen.</p></div>
         <div class="panel"><h3>1,000 cap</h3><p>No single song can take over. Once it maxes out, it moves on and makes room.</p></div>
         <div class="panel"><h3>Gold Nuggets</h3><p>A page for songs heating up, artists on the rise and tracks that just maxed out.</p></div>
         <div class="panel"><h3>Early badges</h3><p>First Shovel, Before 10, Early Ear. Proof you were there before it blew up.</p></div>
@@ -352,6 +414,7 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
       <a class="brand" href="#home" title="Back to website"><span class="glow" data-icon="shovel"></span>Niche</a>
       <div class="right">
         <span class="pill gold num" id="hdrPts" title="Your Starting Small Strat points"></span>
+        <button class="svcbtn" id="svcBtn" aria-label="Change where songs open"></button>
         <button class="iconbtn" id="gear" aria-label="Settings"><span data-icon="gear"></span></button>
       </div>
     </header>
@@ -368,6 +431,7 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
   </div>
 </div>
 
+<script src="logos.js"></script>
 <script>
 /* ---------- icons ---------- */
 const SHOVEL = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-35 32 32)" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M25 4h14"/><path d="M27 4v3a5 5 0 0 0 10 0V4"/><path d="M32 12v24"/><path d="M22 36h20v7c0 8-5 13-10 17-5-4-10-9-10-17z" fill="currentColor"/></g></svg>';
@@ -403,22 +467,31 @@ const artText=it=>it.art?'':esc(initials(it.title));
 function artStyle(it){const h=it.hue;if(it.art)return `background:#1c1d20 url('${it.art}') center/cover`;return `background:radial-gradient(circle at 28% 24%,hsl(${h} 85% 66% / .95),transparent 55%),linear-gradient(140deg,hsl(${h} 55% 32%),hsl(${(h+70)%360} 50% 14%))`;}
 const today=()=>new Date().toISOString().slice(0,10);
 function platform(url){const u=(url||'').toLowerCase();
-  if(u.includes('spotify.'))return 'Spotify'; if(u.includes('itunes.apple.'))return 'Apple Music'; if(u.includes('music.apple.'))return 'Apple Music'; if(u.includes('music.amazon.')||u.includes('amazon.com/music'))return 'Amazon Music'; if(u.includes('youtube.')||u.includes('youtu.be'))return 'YouTube';
+  if(u.includes('spotify.'))return 'Spotify'; if(u.includes('itunes.apple.'))return 'Apple Music'; if(u.includes('music.apple.'))return 'Apple Music'; if(u.includes('music.amazon.')||u.includes('amazon.com/music'))return 'Amazon Music'; if(u.includes('music.youtube.'))return 'YouTube Music'; if(u.includes('tidal.'))return 'Tidal'; if(u.includes('deezer.'))return 'Deezer'; if(u.includes('youtube.')||u.includes('youtu.be'))return 'YouTube';
   if(u.includes('soundcloud.'))return 'SoundCloud'; if(u.includes('bandcamp.'))return 'Bandcamp'; if(u.includes('instagram.'))return 'Instagram'; if(u.includes('vimeo.'))return 'Vimeo'; if(u.includes('depop.'))return 'Depop'; return 'Web';}
 function linkFor(cat,title,by){return 'https://open.spotify.com/search/'+encodeURIComponent(title+' '+by);}
 /* streaming service the listener picked: every "listen" link opens there */
 const SERVICES={
-  spotify:{name:'Spotify',dot:'#1ed760',search:q=>'https://open.spotify.com/search/'+encodeURIComponent(q)},
-  apple:{name:'Apple Music',dot:'#fa2d48',search:q=>'https://music.apple.com/us/search?term='+encodeURIComponent(q)},
-  amazon:{name:'Amazon Music',dot:'#25d1da',search:q=>'https://music.amazon.com/search/'+encodeURIComponent(q)}
+  spotify:{name:'Spotify',logo:'spotify',search:q=>'https://open.spotify.com/search/'+encodeURIComponent(q)},
+  apple:{name:'Apple Music',logo:'applemusic',search:q=>'https://music.apple.com/us/search?term='+encodeURIComponent(q)},
+  ytmusic:{name:'YouTube Music',logo:'youtubemusic',search:q=>'https://music.youtube.com/search?q='+encodeURIComponent(q)},
+  youtube:{name:'YouTube',logo:'youtube',search:q=>'https://www.youtube.com/results?search_query='+encodeURIComponent(q)},
+  soundcloud:{name:'SoundCloud',logo:'soundcloud',search:q=>'https://soundcloud.com/search?q='+encodeURIComponent(q)},
+  amazon:{name:'Amazon Music',logo:'amazonmusic',search:q=>'https://music.amazon.com/search/'+encodeURIComponent(q)},
+  tidal:{name:'Tidal',logo:'tidal',search:q=>'https://listen.tidal.com/search?q='+encodeURIComponent(q)},
+  deezer:{name:'Deezer',logo:'deezer',search:q=>'https://www.deezer.com/search/'+encodeURIComponent(q)},
+  bandcamp:{name:'Bandcamp',logo:'bandcamp',search:q=>'https://bandcamp.com/search?q='+encodeURIComponent(q)}
 };
-const svc=()=>SERVICES[(typeof S!=='undefined'&&S.me.service)||'spotify'];
+const svc=()=>SERVICES[(typeof S!=='undefined'&&S.me.service)]||SERVICES.spotify;
 const svcName=()=>svc().name;
+const svcLogo=()=>logo(svc().logo);
+const PLAT_LOGO={'Spotify':'spotify','Apple Music':'applemusic','YouTube Music':'youtubemusic','YouTube':'youtube','SoundCloud':'soundcloud','Amazon Music':'amazonmusic','Tidal':'tidal','Deezer':'deezer','Bandcamp':'bandcamp'};
+const platLogo=url=>PLAT_LOGO[platform(url)]?logo(PLAT_LOGO[platform(url)]):ic('ext');
 function listenLink(it){const s=svc();
   if(s===SERVICES.apple&&it.appleUrl)return it.appleUrl;
   if(platform(it.link)===s.name)return it.link;
   return s.search(it.title+' '+it.by);}
-function svcButtons(sel){return Object.entries(SERVICES).map(([k,v])=>`<button type="button" class="role svc" data-svc="${k}" aria-pressed="${k===sel}"><i style="background:${v.dot}"></i><b>${v.name}</b></button>`).join('');}
+function svcButtons(sel){return Object.entries(SERVICES).map(([k,v])=>`<button type="button" class="role svc" data-svc="${k}" aria-pressed="${k===sel}">${logo(v.logo)}<b>${v.name}</b></button>`).join('');}
 
 /* ---------- data: Niche is music only. Every item has cat 'music'; its genre lives in `sub`. ---------- */
 const CATS = {
@@ -568,7 +641,7 @@ function actsHTML(it){const pos=S.me.reposts[it.id],maxed=it.reposts>=CAP;let h=
   if(it.yt){const on=ytOpen===it.id;h+=`<button class="btn" data-act="yt" data-id="${it.id}">${ic(on?'x':'play')}${on?'Close clip':'15s hot clip'}</button>`;}
   else if(it.cat==='music'){const key='i'+it.id,on=isOn(key);h+=`<button class="btn" data-act="prev" data-id="${it.id}" data-pkey="${key}" data-label="30s preview" aria-pressed="${on}">${ic(on?'pause':'play')}${on?'Pause':'30s preview'}</button>`;}
   const sv=!!(S.me.saved||{})[it.id];h+=`<button class="btn${sv?' saved':''}" data-act="save" data-id="${it.id}" aria-pressed="${sv}">${ic(sv?'saved':'save')}${sv?'Saved':'Save'}</button>`;
-  const href=listenLink(it);h+=`<a class="btn ghost" href="${esc(href)}" target="_blank" rel="noopener">${ic('ext')}${esc(platform(href))}</a>`;
+  const href=listenLink(it);h+=`<a class="btn ghost" href="${esc(href)}" target="_blank" rel="noopener">${platLogo(href)}${esc(platform(href))}</a>`;
   return h;}
 function clipHTML(it){
   if(it.yt)return `<div class="clipcap"><span>Hot clip <b>${mmss(it.ytStart||0)}–${mmss((it.ytStart||0)+15)}</b> · picked by @${esc(it.postedBy)}</span><span class="num" data-plays="${it.id}">${it.plays||0} play${it.plays===1?'':'s'} on Niche</span></div><div data-yt="${it.id}" style="margin:0 12px"></div>`;
@@ -633,7 +706,7 @@ function flipHTML(){
      <button class="btn${sv?' saved':''}" data-act="keep" data-id="${it.id}">${ic(sv?'saved':'save')}${sv?'Saved':'Save'}</button>
      <button class="btn primary" data-act="repost" data-id="${it.id}">${ic('dig')}Repost #${fmt(it.reposts+1)}</button>
     </div>
-    <div class="flip-foot"><span class="num">${list.length-1} more in ${esc(view.sub==='All'?'the crate':view.sub)}</span><a href="${esc(href)}" target="_blank" rel="noopener">${ic('ext')}Full song on ${esc(platform(href))}</a></div>
+    <div class="flip-foot"><span class="num">${list.length-1} more in ${esc(view.sub==='All'?'the crate':view.sub)}</span><a href="${esc(href)}" target="_blank" rel="noopener" class="listen-on">${platLogo(href)}Full song on ${esc(platform(href))}</a></div>
    </div></article>`;}
 function rareText(it){return it.reposts<=1?`Nobody else has reposted this yet. You’d be <b>#2</b>.`
   :`Only <b>${fmt(it.reposts)}</b> people have reposted this. You’d be <b>#${fmt(it.reposts+1)}</b>.`;}
@@ -764,12 +837,12 @@ function doomListHTML(){
   if(DOOM.status==='ready') return DOOM.tracks.map((t,i)=>`<div class="trk">
      ${t.art?`<img src="${esc(t.art)}" alt="" loading="lazy">`:'<span class="ph"></span>'}
      <div><div class="t">${esc(t.name)}</div><div class="s">${esc(t.artist)} · ${esc(t.album)}${t.year?' · '+t.year:''}</div>
-      <div class="s"><a href="${esc(svc()===SERVICES.apple?t.url:svc().search(t.name+' '+t.artist))}" target="_blank" rel="noopener">Listen on ${esc(svcName())}</a></div>
+      <div class="s"><a href="${esc(svc()===SERVICES.apple?t.url:svc().search(t.name+' '+t.artist))}" target="_blank" rel="noopener" class="listen-on">${svcLogo()}Listen on ${esc(svcName())}</a></div>
       <div class="dprog"><i data-prog="d${i}"></i></div></div>
      <button class="playbtn" data-act="doom" data-i="${i}" data-pkey="d${i}" aria-label="Play preview of ${esc(t.name)}">${ic(isOn('d'+i)?'pause':'play')}</button></div>`).join('')
     +`<p class="hint" style="margin-top:12px">Previews provided by Apple Music. Apple picks which 30 seconds play.</p>`;
   const list=DOOM_FALLBACK.map(([n,a])=>`<div class="trk"><span class="ph"></span><div><div class="t">${esc(n)}</div><div class="s">${esc(a)}</div></div>
-     <a class="btn ghost" style="padding:6px 12px;font-size:12.5px" href="${esc(svc().search(n+' MF DOOM'))}" target="_blank" rel="noopener">${esc(svcName())}</a></div>`).join('');
+     <a class="btn ghost" style="padding:6px 12px;font-size:12.5px" href="${esc(svc().search(n+' MF DOOM'))}" target="_blank" rel="noopener">${svcLogo()}${esc(svcName())}</a></div>`).join('');
   if(DOOM.status==='failed') return `<div class="notice">Couldn’t reach Apple Music from here. Hosted previews block outside audio, so open the downloaded copy of this page in your browser to hear the 30-second clips. The songs are below with links in the meantime.</div>${list}`;
   return `<p class="hint">Loading previews from Apple Music…</p>`;}
 async function loadDoom(){
@@ -792,7 +865,7 @@ function render(){
   hdr(); if(view.tab==='dig'&&view.cat==='doom')loadDoom();
   if(view.tab==='dig'&&view.cat!=='doom'){if(view.lane==='flip'){if(flipCur)markDug(flipCur);}else observe();} if(view.tab==='post')wirePost();
 }
-function hdr(){$('#hdrPts').innerHTML=`${ic('gem')}${fmt(points())} pts`;}
+function hdr(){$('#hdrPts').innerHTML=`${ic('gem')}${fmt(points())} pts`;$('#svcBtn').innerHTML=`${svcLogo()}<span><small>Listening on</small>${esc(svcName())}</span>`;}
 
 /* dig counter: a find counts as dug once it's mostly on screen */
 let io=null;
@@ -846,7 +919,7 @@ function openSettings(){const m=S.me;
   sheet(`<button class="iconbtn x" data-act="close" aria-label="Close">${ic('x')}</button><h2>Settings</h2>
    <button class="btn gold wide" style="margin:14px 0 6px" data-act="mission">${SHOVEL.replace('<svg','<svg style="width:18px;height:18px"')}Our mission</button>
    <div class="field"><label for="sGoal">Daily dig goal</label><select id="sGoal">${[10,20,30,50].map(g=>`<option value="${g}" ${g===m.goal?'selected':''}>${g} finds a day</option>`).join('')}</select></div>
-   <div class="field"><span class="flabel">Open songs in</span><div class="svcs" id="sSvc">${svcButtons(m.service||'spotify')}</div><span class="hint">Previews are 30-second clips from Apple whichever you pick. Spotify and Amazon don’t offer public previews.</span></div>
+   <div class="field"><span class="flabel">Open songs in</span><div class="svcs" id="sSvc">${svcButtons(m.service||'spotify')}</div><span class="hint">Pick YouTube if you don’t pay for a music app: every song opens there for free. Previews in Niche are 30-second clips from Apple whichever you pick.</span></div>
    <div class="card" style="margin-top:12px"><b>Reposts</b><p>${m.freeLeft} of 10 free reposts left today. Extras unlock with a short ad.</p></div>
    <div class="card"><b>Getting previews to play</b><p>Previews and YouTube clips don’t play on the hosted Claude link. Open the downloaded file in Chrome, Safari or Edge. If YouTube shows “Error 153”, it wants a web address: open Terminal, go to the file’s folder with cd, run <code>python3 -m http.server</code>, then visit localhost:8000/index.html.</p></div>
    <div class="card"><b>About Niche</b><p>Version 0.3 prototype. Artists and songs are real. Users, reposts and points are examples.</p></div>
@@ -883,7 +956,7 @@ function openOnboard(){let role='Discoverer';const picks=new Set();let svcPick=n
    <p class="subh">You’re user #742. That makes you an OG Digger.</p>
    <span class="flabel">Where do you listen?</span>
    <div class="svcs" id="oSvc">${svcButtons(null)}</div>
-   <p class="hint" style="margin:0 0 12px">Every song you open on Niche goes straight to this app. You can change it in Settings.</p>
+   <p class="hint" style="margin:0 0 12px">Every song you open on Niche goes straight to this app. No music app? Pick YouTube. You can change it any time.</p>
    <span class="flabel">How will you mostly use it?</span>
    <div class="roles" id="oRoles">
     <button type="button" class="role" data-r="Discoverer" aria-pressed="true"><b>Discoverer</b><span>I want new stuff to add some zest to my playlist.</span></button>
@@ -989,6 +1062,7 @@ $('#phone').addEventListener('click',e=>{
   }
 });
 $('#gear').addEventListener('click',openSettings);
+$('#svcBtn').addEventListener('click',openServicePick);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#overlay').innerHTML&&S.me.onboarded)closeSheet();});
 document.querySelectorAll('[data-scroll]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();const el=document.getElementById(a.dataset.scroll);if(el)el.scrollIntoView({behavior:'smooth'});}));
 let wantMission=false;
