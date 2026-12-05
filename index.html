@@ -129,7 +129,17 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
 .chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:13px;font-weight:700;color:#cfcfca}
 .chip[aria-pressed="true"]{background:var(--ink);color:#050506;border-color:var(--ink)}
 .chips.sub .chip{font-size:12px;padding:5px 11px}
-.lane{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;margin:4px 0 14px}
+.shelf{display:flex;gap:10px;overflow-x:auto;padding:2px 0 8px;scroll-snap-type:x mandatory}
+.tile{flex:0 0 118px;width:118px;min-width:0;overflow:hidden;scroll-snap-align:start;background:none;border:0;padding:0;text-align:left;color:var(--ink);position:relative}
+.tile .art{width:118px;height:118px;border-radius:10px;display:flex;align-items:flex-end;padding:7px;font-weight:800;font-size:12px}
+.tile .t{font-weight:700;font-size:13px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .s{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .why{position:absolute;top:6px;left:6px;font-size:10px;font-weight:800;background:#000a;padding:2px 6px;border-radius:99px;text-transform:uppercase;letter-spacing:.05em}
+.tile .pl{position:absolute;top:84px;right:6px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#000;display:grid;place-items:center}
+.tile .pl svg{width:14px;height:14px}
+.signin{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0 4px}
+.signin .btn{justify-content:flex-start;gap:8px;font-size:13px}.signin .btn .logo{width:18px;height:18px}
+.lane{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;margin:4px 0 14px}
 .lane button{border:0;background:none;padding:7px;border-radius:9px;font-weight:700;font-size:13px;color:var(--muted)}
 .lane button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
 .find{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:14px}
@@ -460,6 +470,8 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
 </div>
 
 <script src="logos.js"></script>
+<script src="config.js"></script>
+<script src="niche-core.js"></script>
 <script>
 /* ---------- icons ---------- */
 const SHOVEL = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-35 32 32)" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M25 4h14"/><path d="M27 4v3a5 5 0 0 0 10 0V4"/><path d="M32 12v24"/><path d="M22 36h20v7c0 8-5 13-10 17-5-4-10-9-10-17z" fill="currentColor"/></g></svg>';
@@ -623,14 +635,20 @@ function syncPlayBtns(){document.querySelectorAll('[data-pkey]').forEach(b=>{con
 function playUrl(key,url){closeYT();
   if(nowKey===key){if(prevAudio.paused)prevAudio.play().catch(()=>{});else prevAudio.pause();syncPlayBtns();return;}
   document.querySelectorAll('[data-prog]').forEach(x=>x.style.width='0');
-  nowKey=key;prevAudio.src=url;prevAudio.play().catch(()=>toast('That preview wouldn’t play here. Open the downloaded copy, or use the Apple Music link.'));syncPlayBtns();}
+  endListen();nowKey=key;if(key[0]==='i')lsn=key.slice(1);prevAudio.src=url;prevAudio.play().catch(()=>toast('That preview wouldn’t play here. Open the downloaded copy, or use the Apple Music link.'));syncPlayBtns();}
 prevAudio.addEventListener('timeupdate',()=>{const b=document.querySelector(`[data-prog="${nowKey}"]`);if(b&&prevAudio.duration)b.style.width=(prevAudio.currentTime/prevAudio.duration*100)+'%';});
 prevAudio.addEventListener('play',syncPlayBtns);prevAudio.addEventListener('pause',syncPlayBtns);
-prevAudio.addEventListener('ended',()=>{if(nowKey&&nowKey[0]==='d'){const n=+nowKey.slice(1)+1;if(DOOM.tracks[n]){playUrl('d'+n,DOOM.tracks[n].preview);return;}}nowKey=null;syncPlayBtns();});
+/* taste: listens (by seconds heard), skips, saves and reposts teach the For you row */
+const taste=()=>S.me.taste||(S.me.taste=NicheCore.newProfile());
+let lsn=null;
+function learn(id,type,secs){const it=byId(id);if(!it)return;NicheCore.recordEvent(taste(),it,{type,seconds:secs||0,duration:prevAudio.duration||30});save();}
+function endListen(){if(!lsn)return;const id=lsn,secs=prevAudio.currentTime||0;lsn=null;if(secs>=1)learn(id,'listen',secs);}
+function learnSkip(id){const secs=lsn===id?prevAudio.currentTime||0:0;if(lsn===id)lsn=null;learn(id,'skip',secs);}
+prevAudio.addEventListener('ended',()=>{endListen();if(nowKey&&nowKey[0]==='d'){const n=+nowKey.slice(1)+1;if(DOOM.tracks[n]){playUrl('d'+n,DOOM.tracks[n].preview);return;}}nowKey=null;syncPlayBtns();});
 // Apple's iTunes Search API, called with JSONP so it works from a plain file
 function itunes(term,limit){return new Promise(res=>{const cb='nicheJ'+Math.random().toString(36).slice(2);let done=false;
   const fin=v=>{if(done)return;done=true;delete window[cb];res(v);};window[cb]=d=>fin((d&&d.results)||[]);
-  const sc=document.createElement('script');sc.src=`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=US&callback=${cb}`;
+  const sc=document.createElement('script');sc.src=NicheCore.itunesSearchUrl(term,limit,cb);
   sc.onerror=()=>fin(null);document.head.appendChild(sc);setTimeout(()=>fin(null),8000);});}
 const norm=s=>(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 async function playItemPreview(id){const it=byId(id),key='i'+id;
@@ -638,8 +656,7 @@ async function playItemPreview(id){const it=byId(id),key='i'+id;
   const b=document.querySelector(`[data-pkey="${key}"]`);if(b)b.innerHTML=ic('play')+'Loading…';
   const rs=await itunes(it.by+' '+it.title,10);
   if(!rs){toast('Couldn’t reach Apple Music from here. Open the downloaded copy to hear previews.');syncPlayBtns();return;}
-  const a=norm(it.by).slice(0,6),t=norm(it.title).slice(0,6);
-  const hit=rs.find(r=>r.previewUrl&&norm(r.artistName).includes(a)&&norm(r.trackName).includes(t))||rs.find(r=>r.previewUrl&&norm(r.artistName).includes(a));
+  const hit=NicheCore.pickPreview(rs,it.title,it.by);
   if(!hit){toast('No Apple Music preview found for that one.');syncPlayBtns();return;}
   it.preview=hit.previewUrl;it.appleUrl=hit.trackViewUrl;save();refreshActs(id);playUrl(key,it.preview);}
 function ytId(url){try{const u=new URL(url);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1).split('/')[0]||null;
@@ -655,7 +672,7 @@ function playYT(id){const it=byId(id);if(ytOpen===id){closeYT();return;}closeYT(
   const cap=document.querySelector(`[data-plays="${id}"]`);if(cap)cap.textContent=`${it.plays} play${it.plays===1?'':'s'} on Niche`;}
 
 /* ---------- app view state ---------- */
-const view={tab:'dig',cat:'music',sub:'All',lane:'flip'};
+const view={tab:'dig',cat:'music',sub:'All',lane:'foryou'};
 let flipCur=null;const skipped=new Set();
 
 function meterHTML(it){const pct=Math.min(100,it.reposts/CAP*100);const maxed=it.reposts>=CAP;
@@ -690,7 +707,20 @@ function refreshActs(id){const it=byId(id);document.querySelectorAll(`[data-acts
 /* ---------- screens ---------- */
 function genreChips(){const doom=view.cat==='doom';
   return `<div class="chips" role="group" aria-label="Genre">${['All',...GENRES].map(s=>`<button class="chip" data-act="sub" data-v="${esc(s)}" aria-pressed="${!doom&&view.sub===s}">${esc(s)}</button>`).join('')}<button class="chip" data-act="cat" data-v="doom" aria-pressed="${doom}">Spotlight: MF DOOM</button></div>`;}
-function laneHTML(){const L=[['flip','Crate Flip'],['finds','Feed'],['creators','From artists']];
+/* ---------- For you: recommender row + Rising, New Artists, Gold Nuggets ---------- */
+function tileHTML(it,why,sub){const key='i'+it.id;
+  return `<button class="tile" data-act="fy" data-id="${it.id}" aria-label="Play ${esc(it.title)} by ${esc(it.by)}"><div class="art" style="${artStyle(it)}">${artText(it)}</div>${why?`<span class="why">${esc(why)}</span>`:''}<span class="pl" data-pkey="${key}">${ic(isOn(key)?'pause':'play')}</span><div class="t">${esc(it.title)}</div><div class="s">${sub||esc(it.by)+' · '+esc(it.sub)}</div></button>`;}
+function shelf(title,tiles,note){return tiles.length?`<h3 class="sec">${title}</h3>${note?`<p class="subh" style="margin:0 0 6px">${note}</p>`:''}<div class="shelf">${tiles.join('')}</div>`:'';}
+function forYouHTML(){const inG=it=>it.cat==='music'&&(view.sub==='All'||it.sub===view.sub);const pool=S.items.filter(inG);
+  const seed=[...today()].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7);
+  const recs=NicheCore.recommend(taste(),pool,{n:10,explore:0.25,seed});
+  const signed=Object.keys(S.me.auth||{});
+  return shelf('For you',recs.map(r=>tileHTML(r.item,r.why==='explore'?'New to you':'')),Object.keys(taste().genres).length?'Tuned by what you play to the end, skip early, save and repost. Some picks are from outside your usual genres.':'Play, skip and save songs. This row learns your taste.')
+   +shelf('Rising',NicheCore.rising(pool).map(it=>tileHTML(it,'',`<span class="num">${fmt(it.reposts)}/1,000 · +${Math.round(it.velocity*38)}/hr</span>`)))
+   +shelf('New Artists',NicheCore.newArtists(pool).map(a=>tileHTML(a.top,'New',`${esc(a.name)} · <span class="num">${fmt(a.reposts)} reposts</span>`)),'First posted in the last two weeks, still barely heard.')
+   +shelf('Gold Nuggets',NicheCore.goldNuggets(S.items.filter(inG)).map(it=>tileHTML(it,'1,000',`${esc(it.by)} · maxed ${ago(it.maxedAt)}`)))
+   +`<p class="hint" style="text-align:center;margin-top:14px">Free 30-second previews from Apple. ${signed.length?'Signed in to '+signed.map(k=>esc(NicheCore.PROVIDERS[k].name)).join(', ')+'.':'<button class="btn ghost" style="padding:4px 10px;font-size:12px" data-act="settings">Sign in to your music app</button>'}</p>`;}
+function laneHTML(){const L=[['foryou','For you'],['flip','Crate Flip'],['finds','Feed'],['creators','From artists']];
   return `<div class="lane" role="group" aria-label="How to dig">${L.map(([k,n])=>`<button data-act="lane" data-v="${k}" aria-pressed="${view.lane===k}">${n}</button>`).join('')}</div>`;}
 function renderDig(){
   const m=S.me,pct=Math.min(100,m.dugToday/m.goal*100);
@@ -699,6 +729,7 @@ function renderDig(){
      <div class="track"><i id="dugBar" style="width:${pct}%"></i></div></div>
    ${genreChips()}`;
   if(view.cat==='doom')return head+renderDoom();
+  if(view.lane==='foryou')return head+laneHTML()+forYouHTML();
   if(view.lane==='flip')return head+laneHTML()+`<div id="flip">${flipHTML()}</div>
    <p class="hint" style="text-align:center;margin-top:14px">Least-heard songs come up first. Full songs open in ${esc(svcName())}; the 30-second previews come from Apple. Keep one playing and Skip or Save rolls straight into the next song.</p>`;
   const list=S.items.filter(it=>it.cat==='music'&&(view.sub==='All'||it.sub===view.sub)&&(view.lane==='creators'?it.creator:!it.creator)&&(it.reposts<CAP||recentlyMaxed(it)))
@@ -911,7 +942,7 @@ function repost(id){const it=byId(id);if(!it||S.me.reposts[id])return;
   if(it.reposts>=CAP){toast('This one already maxed out. Find the next one.');return;}
   if(S.me.freeLeft<=0){openAd(id);return;}
   S.me.freeLeft--;doRepost(id);}
-function doRepost(id){const it=byId(id);it.reposts++;S.me.reposts[id]=it.reposts;if(it.reposts>=CAP&&!it.maxedAt)it.maxedAt=Date.now();
+function doRepost(id){const it=byId(id);learn(id,'repost');it.reposts++;S.me.reposts[id]=it.reposts;if(it.reposts>=CAP&&!it.maxedAt)it.maxedAt=Date.now();
   toast(`${SHOVEL}<span>You’re #${fmt(it.reposts)} on “${esc(it.title)}”. Every repost after you is a point.</span>`);
   save();checkBadges();liveUpdate();hdr();const f=$('#freeN');if(f)f.textContent=S.me.freeLeft+' free reposts';
   if(view.tab!=='dig')render();else if(flipCur===id)refreshFlip();}
@@ -948,6 +979,7 @@ function openSettings(){const m=S.me;
    <button class="btn gold wide" style="margin:14px 0 6px" data-act="mission">${SHOVEL.replace('<svg','<svg style="width:18px;height:18px"')}Our mission</button>
    <div class="field"><label for="sGoal">Daily dig goal</label><select id="sGoal">${[10,20,30,50].map(g=>`<option value="${g}" ${g===m.goal?'selected':''}>${g} finds a day</option>`).join('')}</select></div>
    <div class="field"><span class="flabel">Open songs in</span><div class="svcs" id="sSvc">${svcButtons(m.service||'spotify')}</div><span class="hint">Pick YouTube if you don’t pay for a music app: every song opens there for free. Previews in Niche are 30-second clips from Apple whichever you pick.</span></div>
+   <div class="field"><span class="flabel">Sign in</span><div class="signin">${Object.keys(NicheCore.PROVIDERS).map(k=>{const on=(m.auth||{})[k];return `<button type="button" class="btn" data-act="${on?'signout':'signin'}" data-p="${k}">${logo(SERVICES[k].logo)}${on?'Sign out of ':''}${esc(SERVICES[k].name)}</button>`;}).join('')}</div><span class="hint">Sign in so songs open in your account. A service without sign-in set up yet falls back to YouTube, free.</span></div>
    <div class="card" style="margin-top:12px"><b>Reposts</b><p>${m.freeLeft} of 10 free reposts left today. Extras unlock with a short ad.</p></div>
    <div class="card"><b>Getting previews to play</b><p>Previews and YouTube clips don’t play on the hosted Claude link. Open the downloaded file in Chrome, Safari or Edge. If YouTube shows “Error 153”, it wants a web address: open Terminal, go to the file’s folder with cd, run <code>python3 -m http.server</code>, then visit localhost:8000/index.html.</p></div>
    <div class="card"><b>About Niche</b><p>Version 0.3 prototype. Artists and songs are real. Users, reposts and points are examples.</p></div>
@@ -955,6 +987,24 @@ function openSettings(){const m=S.me;
   $('#sGoal').onchange=e=>{m.goal=+e.target.value;save();render();};
   $('#sSvc').onclick=e=>{const b=e.target.closest('.svc');if(!b)return;m.service=b.dataset.svc;save();$('#sSvc').querySelectorAll('.svc').forEach(x=>x.setAttribute('aria-pressed',x===b));render();toast(`Songs will open in ${esc(svcName())}.`);};
 }
+/* ---------- sign-in: OAuth (PKCE or token) or MusicKit; YouTube when a service has no client ID ---------- */
+const CFG=window.NICHE_CONFIG||{clientIds:{}};
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
+function finishAuth(k,r){S.me.auth=S.me.auth||{};S.me.auth[k]={token:r.token,exp:Date.now()+(r.expiresIn||3600)*1000};S.me.service=k;save();toast(`Signed in to ${esc(SERVICES[k].name)}.`);}
+async function signIn(k){const p=NicheCore.resolveProvider(k,CFG);
+  if(p.key==='youtube'){S.me.service='youtube';save();closeSheet();render();toast(`${esc(SERVICES[k].name)} sign-in isn’t set up yet, so songs open free on YouTube.`);return;}
+  if(p.flow==='musickit'){try{await loadScript(p.sdk);await MusicKit.configure({developerToken:CFG.appleDeveloperToken,app:{name:'Niche'}});
+    finishAuth(k,{token:await MusicKit.getInstance().authorize(),expiresIn:15552000});closeSheet();render();}catch(e){toast('Apple Music sign-in didn’t finish.');}return;}
+  const state=NicheCore.randomVerifier(24),ver=NicheCore.randomVerifier();sessionStorage.setItem('niche.oauth',JSON.stringify({k,state,ver}));
+  location.href=NicheCore.buildAuthUrl(k,CFG,{state,codeChallenge:await NicheCore.pkceChallenge(ver)});}
+async function oauthReturn(){const r=NicheCore.parseCallback(location.href);if(!r)return;let pend=null;try{pend=JSON.parse(sessionStorage.getItem('niche.oauth'));}catch(e){}
+  sessionStorage.removeItem('niche.oauth');history.replaceState(null,'',location.pathname+'#app');
+  if(!pend||r.state!==pend.state){toast('Sign-in check failed. Try again.');return;}
+  if(r.error){toast('Sign-in was cancelled.');return;}
+  if(r.token){finishAuth(pend.k,r);render();return;}
+  const p=NicheCore.PROVIDERS[pend.k];
+  try{const res=await fetch(p.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code:r.code,redirect_uri:CFG.redirectUri,client_id:CFG.clientIds[p.idKey||pend.k],code_verifier:pend.ver})});
+    const j=await res.json();if(!j.access_token)throw new Error('no token');finishAuth(pend.k,{token:j.access_token,expiresIn:j.expires_in});render();}catch(e){toast('Couldn’t finish signing in.');}}
 function openMission(){closeSheet();const o=$('#overlay');const ph=S.missionPhoto;
   o.innerHTML=`<div class="mission" role="dialog" aria-modal="true" aria-label="Our mission">
    <button class="iconbtn" data-act="close" aria-label="Close">${ic('x')}</button>
@@ -1075,8 +1125,11 @@ $('#phone').addEventListener('click',e=>{
     case 'lane':view.lane=t.dataset.v;render();break;
     case 'tab':view.tab=t.dataset.v;render();break;
     case 'jump':view.tab='dig';view.cat='music';view.sub=t.dataset.v;view.lane='flip';flipCur=null;render();break;
-    case 'skip':advanceFlip();break;
-    case 'keep':toggleSave(t.dataset.id);advanceFlip();break;
+    case 'skip':learnSkip(t.dataset.id);advanceFlip();break;
+    case 'keep':endListen();if(!(S.me.saved||{})[t.dataset.id])learn(t.dataset.id,'save');toggleSave(t.dataset.id);advanceFlip();break;
+    case 'fy':{const id=t.dataset.id;const it=byId(id);if(it&&it.yt){view.lane='flip';flipCur=id;render();}else playItemPreview(id);break;}
+    case 'signin':signIn(t.dataset.p);break;
+    case 'signout':delete (S.me.auth||{})[t.dataset.p];save();closeSheet();openSettings();toast('Signed out.');break;
     case 'save':toggleSave(t.dataset.id);break;
     case 'reflip':skipped.clear();flipCur=null;refreshFlip();break;
     case 'pmode':{const q=$('#pQ');if(q)postQ=q.value.trim();postMode=t.dataset.v;render();break;}
@@ -1086,6 +1139,7 @@ $('#phone').addEventListener('click',e=>{
     case 'edit':openEdit();break;
     case 'close':case 'close-bg':if(S.me.onboarded)closeSheet();break;
     case 'mission':openMission();break;
+    case 'settings':openSettings();break;
     case 'reset':prevAudio.pause();ytOpen=null;S=fresh();save();closeSheet();view.tab='dig';view.cat='music';view.sub='All';render();openOnboard();break;
   }
 });
@@ -1103,7 +1157,7 @@ function route(){
   else{prevAudio.pause();ytOpen=null;if(location.hash==='#home'||!location.hash)window.scrollTo(0,0);}
 }
 window.addEventListener('hashchange',route);
-paintIcons();route();
+paintIcons();oauthReturn();route();
 </script>
 
 </body></html>

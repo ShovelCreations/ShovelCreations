@@ -1,0 +1,131 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../niche-core.js');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const NOW = Date.UTC(2026, 11, 5);
+const H = 3600e3, D = 24 * H;
+const mk = (id, sub, by, reposts, velocity, hrsAgo, extra = {}) => ({ id, sub, by, title: 'T' + id, reposts, velocity, postedAt: NOW - hrsAgo * H, ...extra });
+const ITEMS = [
+  mk('a', 'Jazz', 'Nubya Garcia', 23, 0.6, 4), mk('b', 'Jazz', 'Makaya McCraven', 41, 0.7, 5),
+  mk('c', 'Punk', 'Mannequin Pussy', 8, 0.5, 1), mk('d', 'Pop', 'Magdalena Bay', 981, 3.2, 46),
+  mk('e', 'Rock', 'Geese', 71, 0.9, 7), mk('f', 'Folk', 'Big Thief', 266, 1.5, 18),
+  mk('g', 'Country', 'Old Timer', 120, 0.4, 40 * 24), mk('h', 'Electronic', 'Four Tet', 1000, 0, 90, { maxedAt: NOW - 20 * H }),
+  mk('i', 'Indie', 'Snail Mail', 1000, 0, 80, { maxedAt: NOW - 3 * H }), mk('j', 'R&B', 'Liv.e', 4, 0.4, 1.5)
+];
+
+test('iTunes Search URL is free, keyless and JSONP-ready', () => {
+  const u = new URL(C.itunesSearchUrl('Big Thief Vampire Empire', 10, 'cb1'));
+  assert.equal(u.host, 'itunes.apple.com');
+  assert.equal(u.searchParams.get('term'), 'Big Thief Vampire Empire');
+  assert.equal(u.searchParams.get('entity'), 'song');
+  assert.equal(u.searchParams.get('callback'), 'cb1');
+  assert.ok(![...u.searchParams.keys()].some(k => /key|token/i.test(k)));
+});
+
+test('pickPreview matches artist and title, needs a previewUrl', () => {
+  const rs = [{ artistName: 'Big Thief', trackName: 'Not', previewUrl: '' },
+    { artistName: 'Someone', trackName: 'Vampire Empire', previewUrl: 'x' },
+    { artistName: 'Big Thief', trackName: 'Vampire Empire', previewUrl: 'https://p/1.m4a' }];
+  assert.equal(C.pickPreview(rs, 'Vampire Empire', 'Big Thief').previewUrl, 'https://p/1.m4a');
+  assert.equal(C.pickPreview([], 'x', 'y'), null);
+});
+
+test('all 7 sign-in services exist; unconfigured ones fall back to YouTube', () => {
+  assert.deepEqual(Object.keys(C.PROVIDERS).sort(), ['amazon', 'apple', 'deezer', 'soundcloud', 'spotify', 'tidal', 'ytmusic']);
+  for (const k of Object.keys(C.PROVIDERS)) {
+    const p = C.resolveProvider(k, { clientIds: {} });
+    assert.equal(p.key, 'youtube'); assert.equal(p.wanted, k);
+    assert.equal(C.buildAuthUrl(k, { clientIds: {} }), null);
+  }
+  assert.match(C.FALLBACK.search('a b'), /youtube\.com\/results\?search_query=a%20b/);
+});
+
+test('configured services build correct OAuth URLs', () => {
+  const cfg = { redirectUri: 'https://niche.test/', clientIds: { spotify: 'sp1', google: 'g1', soundcloud: 'sc1', amazon: 'am1', deezer: 'dz1', tidal: 'td1' }, appleDeveloperToken: 'jwt' };
+  const sp = new URL(C.buildAuthUrl('spotify', cfg, { state: 's', codeChallenge: 'cc' }));
+  assert.equal(sp.host, 'accounts.spotify.com');
+  assert.equal(sp.searchParams.get('client_id'), 'sp1');
+  assert.equal(sp.searchParams.get('response_type'), 'code');
+  assert.equal(sp.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(sp.searchParams.get('redirect_uri'), 'https://niche.test/');
+  const yt = new URL(C.buildAuthUrl('ytmusic', cfg, { state: 's' }));
+  assert.equal(yt.searchParams.get('client_id'), 'g1'); assert.equal(yt.searchParams.get('response_type'), 'token');
+  assert.match(yt.searchParams.get('scope'), /youtube\.readonly/);
+  const dz = new URL(C.buildAuthUrl('deezer', cfg, {}));
+  assert.equal(dz.searchParams.get('app_id'), 'dz1'); assert.ok(dz.searchParams.get('perms'));
+  for (const k of ['soundcloud', 'tidal']) assert.equal(new URL(C.buildAuthUrl(k, cfg, {})).searchParams.get('response_type'), 'code');
+  assert.equal(new URL(C.buildAuthUrl('amazon', cfg, {})).host, 'www.amazon.com');
+  assert.equal(C.buildAuthUrl('apple', cfg), null); // Apple uses MusicKit, not a redirect
+  assert.equal(C.resolveProvider('apple', cfg).key, 'apple');
+});
+
+test('parseCallback reads code, token and errors', () => {
+  assert.deepEqual(C.parseCallback('https://x/?code=abc&state=s1'), { code: 'abc', state: 's1' });
+  assert.equal(C.parseCallback('https://x/#access_token=t&state=s&expires_in=60').token, 't');
+  assert.equal(C.parseCallback('https://x/?error=access_denied').error, 'access_denied');
+  assert.equal(C.parseCallback('https://x/'), null);
+});
+
+test('PKCE challenge is S256 base64url (RFC 7636 example)', async () => {
+  assert.equal(await C.pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+  const v = C.randomVerifier(); assert.equal(v.length, 64); assert.match(v, /^[A-Za-z0-9\-._~]+$/);
+});
+
+test('listen time matters: full listens beat short ones; early skips hurt most', () => {
+  assert.ok(C.eventWeight({ type: 'listen', seconds: 30, duration: 30 }) > C.eventWeight({ type: 'listen', seconds: 5, duration: 30 }));
+  assert.ok(C.eventWeight({ type: 'skip', seconds: 2 }) < C.eventWeight({ type: 'skip', seconds: 20 }));
+  assert.ok(C.eventWeight({ type: 'repost' }) > C.eventWeight({ type: 'save' }));
+});
+
+test('genre affinity steers recommendations; skips push songs down', () => {
+  const p = C.newProfile();
+  C.recordEvent(p, ITEMS[0], { type: 'listen', seconds: 30, duration: 30 }, NOW);
+  C.recordEvent(p, ITEMS[1], { type: 'save' }, NOW);
+  C.recordEvent(p, ITEMS[2], { type: 'skip', seconds: 2 }, NOW);
+  assert.ok(p.genres.Jazz > 0 && p.genres.Punk < 0);
+  const recs = C.recommend(p, ITEMS, { n: 5, explore: 0, now: NOW });
+  assert.equal(recs[0].item.sub, 'Jazz');
+  assert.ok(!recs.some(r => r.item.id === 'c'), 'early-skipped punk song should not be a top match');
+  assert.ok(!recs.some(r => r.item.reposts >= 1000), 'maxed songs are never recommended');
+});
+
+test('explore mix adds songs from genres you have not shown taste for', () => {
+  const p = C.newProfile();
+  for (let k = 0; k < 4; k++) C.recordEvent(p, ITEMS[0], { type: 'repost' }, NOW);
+  const recs = C.recommend(p, ITEMS, { n: 5, explore: 0.4, now: NOW, seed: 7 });
+  const ex = recs.filter(r => r.why === 'explore');
+  assert.equal(ex.length, 2);
+  assert.ok(ex.every(r => r.item.sub !== 'Jazz'));
+  assert.equal(new Set(recs.map(r => r.item.id)).size, recs.length, 'no duplicates');
+});
+
+test('old taste decays over time', () => {
+  const p = C.newProfile();
+  C.recordEvent(p, ITEMS[0], { type: 'repost' }, NOW);
+  const before = p.genres.Jazz;
+  C.recordEvent(p, ITEMS[4], { type: 'listen', seconds: 1, duration: 30 }, NOW + 14 * D);
+  assert.ok(Math.abs(p.genres.Jazz - before / 2) < 1e-9);
+});
+
+test('Rising, New Artists and Gold Nuggets rows', () => {
+  const r = C.rising(ITEMS, 3);
+  assert.equal(r[0].id, 'd'); assert.ok(r.every(i => i.reposts < 1000));
+  const na = C.newArtists(ITEMS, NOW);
+  assert.ok(na.length > 0);
+  assert.ok(na.every(a => a.reposts < 300));
+  assert.ok(!na.some(a => a.name === 'Old Timer'), 'old artist is not new');
+  assert.equal(na[0].name, 'Liv.e');
+  assert.deepEqual(C.goldNuggets(ITEMS).map(i => i.id), ['i', 'h']);
+});
+
+test('app page loads core + config and shows the three rows and sign-ins', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /<script src="config\.js"><\/script>/);
+  assert.match(html, /<script src="niche-core\.js"><\/script>/);
+  for (const s of ['For you', 'Rising', 'New Artists', 'Gold Nuggets', 'Sign in']) assert.ok(html.includes(s), s);
+  const cfg = fs.readFileSync(path.join(__dirname, '..', 'config.js'), 'utf8');
+  assert.ok(!/secret\w*\s*:/i.test(cfg), 'no client secrets in config');
+  assert.ok(!/:\s*'[^']{8,}'/.test(cfg), 'IDs/tokens left empty until apps are registered');
+});
