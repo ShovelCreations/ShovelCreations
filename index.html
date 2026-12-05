@@ -659,6 +659,14 @@ async function playItemPreview(id){const it=byId(id),key='i'+id;
   const hit=NicheCore.pickPreview(rs,it.title,it.by);
   if(!hit){toast('No Apple Music preview found for that one.');syncPlayBtns();return;}
   it.preview=hit.previewUrl;it.appleUrl=hit.trackViewUrl;save();refreshActs(id);playUrl(key,it.preview);}
+/* cover art: look up every song on iTunes once, 4 at a time, and paint covers in place */
+function paintArt(id){const it=byId(id);document.querySelectorAll(`[data-art="${id}"]`).forEach(el=>{el.setAttribute('style',artStyle(it));el.textContent='';});}
+let coversRun=false;
+async function loadCovers(){if(coversRun)return;coversRun=true;const todo=S.items.filter(it=>!it.art&&!it.artTried&&!it.yt);
+  for(let i=0;i<todo.length;i+=4){await Promise.all(todo.slice(i,i+4).map(async it=>{const rs=await itunes(it.by+' '+it.title,10);if(!rs)return;it.artTried=1;
+    const hit=NicheCore.pickTrack(rs,it.title,it.by);if(!hit)return;const c=NicheCore.coverUrl(hit,300);if(c)it.art=c;
+    if(hit.previewUrl&&!it.preview){it.preview=hit.previewUrl;it.appleUrl=hit.trackViewUrl;}paintArt(it.id);}));}
+  save();}
 function ytId(url){try{const u=new URL(url);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1).split('/')[0]||null;
   if(u.hostname.includes('youtube.')){if(u.searchParams.get('v'))return u.searchParams.get('v');const m=u.pathname.match(/\/(shorts|embed|live)\/([\w-]{6,})/);if(m)return m[2];}}catch(e){}return null;}
 function ytTime(url){try{const t=new URL(url).searchParams.get('t');if(!t)return 0;const m=t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);if(m)return(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);}catch(e){}return 0;}
@@ -694,7 +702,7 @@ function clipHTML(it){
   return '';}
 function cardHTML(it){
   return `<article class="find" data-id="${it.id}">
-   <div class="top"><div class="art" style="${artStyle(it)}">${artText(it)}</div>
+   <div class="top"><div class="art" data-art="${it.id}" style="${artStyle(it)}">${artText(it)}</div>
     <div><div class="meta"><span class="tag">${esc(it.sub)}</span>${it.creator?'<span class="tag creator">Creator</span>':''}<span>@${esc(it.postedBy)} · ${ago(it.postedAt)}</span></div>
     <h3>${esc(it.title)}</h3><p class="by">${esc(it.by)}</p></div></div>
    ${clipHTML(it)}
@@ -709,7 +717,7 @@ function genreChips(){const doom=view.cat==='doom';
   return `<div class="chips" role="group" aria-label="Genre">${['All',...GENRES].map(s=>`<button class="chip" data-act="sub" data-v="${esc(s)}" aria-pressed="${!doom&&view.sub===s}">${esc(s)}</button>`).join('')}<button class="chip" data-act="cat" data-v="doom" aria-pressed="${doom}">Spotlight: MF DOOM</button></div>`;}
 /* ---------- For you: recommender row + Rising, New Artists, Gold Nuggets ---------- */
 function tileHTML(it,why,sub){const key='i'+it.id;
-  return `<button class="tile" data-act="fy" data-id="${it.id}" aria-label="Play ${esc(it.title)} by ${esc(it.by)}"><div class="art" style="${artStyle(it)}">${artText(it)}</div>${why?`<span class="why">${esc(why)}</span>`:''}<span class="pl" data-pkey="${key}">${ic(isOn(key)?'pause':'play')}</span><div class="t">${esc(it.title)}</div><div class="s">${sub||esc(it.by)+' · '+esc(it.sub)}</div></button>`;}
+  return `<button class="tile" data-act="fy" data-id="${it.id}" aria-label="Play ${esc(it.title)} by ${esc(it.by)}"><div class="art" data-art="${it.id}" style="${artStyle(it)}">${artText(it)}</div>${why?`<span class="why">${esc(why)}</span>`:''}<span class="pl" data-pkey="${key}">${ic(isOn(key)?'pause':'play')}</span><div class="t">${esc(it.title)}</div><div class="s">${sub||esc(it.by)+' · '+esc(it.sub)}</div></button>`;}
 function shelf(title,tiles,note){return tiles.length?`<h3 class="sec">${title}</h3>${note?`<p class="subh" style="margin:0 0 6px">${note}</p>`:''}<div class="shelf">${tiles.join('')}</div>`:'';}
 function forYouHTML(){const inG=it=>it.cat==='music'&&(view.sub==='All'||it.sub===view.sub);const pool=S.items.filter(inG);
   const seed=[...today()].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7);
@@ -753,7 +761,7 @@ function flipHTML(){
   const play=it.yt?`<button class="bigplay" data-act="yt" data-id="${it.id}" aria-label="Play 15-second hot clip">${ic('play')}15s</button>`
     :`<button class="bigplay" data-act="prev" data-id="${it.id}" data-pkey="${key}" aria-label="Play 30-second preview" aria-pressed="${on}">${ic(on?'pause':'play')}</button>`;
   return `<article class="flip${on?' playing':''}" data-fid="${it.id}">
-   <div class="stage"><div class="disc" style="--lbl:hsl(${it.hue} 70% 55%)"><i></i></div><div class="sleeve" style="${artStyle(it)}">${artText(it)}</div>${play}</div>
+   <div class="stage"><div class="disc" style="--lbl:hsl(${it.hue} 70% 55%)"><i></i></div><div class="sleeve" data-art="${it.id}" style="${artStyle(it)}">${artText(it)}</div>${play}</div>
    <div class="flip-body">
     <div class="meta"><span class="tag">${esc(it.sub)}</span>${it.creator?'<span class="tag creator">Artist upload</span>':''}<span>dug up by @${esc(it.postedBy)} · ${ago(it.postedAt)}</span></div>
     <h3>${esc(it.title)}</h3><p class="by">${esc(it.by)}</p>
@@ -775,7 +783,7 @@ function advanceFlip(){const wasOn=!prevAudio.paused&&nowKey==='i'+flipCur;skipp
 function toggleSave(id){const m=S.me;m.saved=m.saved||{};const it=byId(id);
   if(m.saved[id]){delete m.saved[id];toast('Removed from your crate.');}else{m.saved[id]=Date.now();toast(`${ic('saved')}<span>Saved “${esc(it.title)}” to your crate.</span>`);}
   save();checkBadges();refreshActs(id);}
-function rowItem(it,rank,right,sub){return `<div class="row"><div class="rk num">${rank}</div><div class="art sm" style="${artStyle(it)}">${artText(it)}</div>
+function rowItem(it,rank,right,sub){return `<div class="row"><div class="rk num">${rank}</div><div class="art sm" data-art="${it.id}" style="${artStyle(it)}">${artText(it)}</div>
   <div><div class="t">${esc(it.title)}</div><div class="s">${esc(it.by)} · ${esc(it.sub)}${sub?' · '+sub:''}</div></div><div>${right}</div></div>`;}
 function renderNuggets(){
   const heat=heating();
@@ -786,7 +794,7 @@ function renderNuggets(){
    <h3 class="sec">Heating up</h3>
    ${heat.map((it,i)=>rowItem(it,i+1,S.me.reposts[it.id]?`<span class="pill gold num">#${S.me.reposts[it.id]}</span>`:`<button class="btn primary" data-act="repost" data-id="${it.id}">Repost</button>`,`<span class="num">${fmt(it.reposts)}/1,000 · +${Math.round(it.velocity*38)}/hr</span>`)).join('')}
    <h3 class="sec">Artists on the rise</h3>
-   ${top.map((a,i)=>`<div class="row"><div class="rk num">${i+1}</div><div class="art sm" style="${artStyle(a.it)}">${esc(initials(a.n))}</div><div><div class="t">${esc(a.n)}</div><div class="s num">${fmt(a.r)} reposts across ${a.c} find${a.c>1?'s':''}</div></div><a class="btn ghost" style="padding:6px 12px;font-size:12.5px" href="${esc(svc().search(a.n))}" target="_blank" rel="noopener">Listen</a></div>`).join('')}
+   ${top.map((a,i)=>`<div class="row"><div class="rk num">${i+1}</div><div class="art sm" data-art="${a.it.id}" style="${artStyle(a.it)}">${esc(initials(a.n))}</div><div><div class="t">${esc(a.n)}</div><div class="s num">${fmt(a.r)} reposts across ${a.c} find${a.c>1?'s':''}</div></div><a class="btn ghost" style="padding:6px 12px;font-size:12.5px" href="${esc(svc().search(a.n))}" target="_blank" rel="noopener">Listen</a></div>`).join('')}
    <h3 class="sec">Maxed out</h3>
    <p class="subh" style="margin:0 0 4px">Hit the cap and graduated. Respect to whoever dug them up.</p>
    ${maxed.map((it,i)=>rowItem(it,'',`<span class="pill gold">1,000</span>`,`${ago(it.maxedAt)} · first: @${esc(it.postedBy)}${S.me.reposts[it.id]?` · you #${S.me.reposts[it.id]}`:''}`)).join('')}`;
@@ -924,7 +932,7 @@ function render(){
   hdr(); if(view.tab==='dig'&&view.cat==='doom')loadDoom();
   if(view.tab==='dig'&&view.cat!=='doom'){if(view.lane==='flip'){if(flipCur)markDug(flipCur);}else observe();} if(view.tab==='post')wirePost();
 }
-function hdr(){$('#hdrPts').innerHTML=`${ic('gem')}${fmt(points())} pts`;$('#svcBtn').innerHTML=`${svcLogo()}<span><small>Listening on</small>${esc(svcName())}</span>`;}
+function hdr(){$('#hdrPts').innerHTML=`${ic('gem')}${fmt(points())} pts`;$('#svcBtn').innerHTML=`${svcLogo()}<span><small>Listening from</small>${esc(svcName())}</span>`;}
 
 /* dig counter: a find counts as dug once it's mostly on screen */
 let io=null;
@@ -1153,7 +1161,7 @@ document.querySelectorAll('[data-open-mission]').forEach(a=>a.addEventListener('
 function route(){
   const app=location.hash==='#app';
   $('#site').classList.toggle('hidden',app);$('#app').classList.toggle('hidden',!app);
-  if(app){render();if(!S.me.onboarded)openOnboard();else if(!S.me.service)openServicePick();else if(wantMission)openMission();wantMission=false;}
+  if(app){render();loadCovers();if(!S.me.onboarded)openOnboard();else if(!S.me.service)openServicePick();else if(wantMission)openMission();wantMission=false;}
   else{prevAudio.pause();ytOpen=null;if(location.hash==='#home'||!location.hash)window.scrollTo(0,0);}
 }
 window.addEventListener('hashchange',route);

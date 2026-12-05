@@ -32,6 +32,15 @@ test('pickPreview matches artist and title, needs a previewUrl', () => {
   assert.equal(C.pickPreview([], 'x', 'y'), null);
 });
 
+test('cover art: pickTrack needs the artist, coverUrl upsizes iTunes art', () => {
+  const rs = [{ artistName: 'Other', trackName: 'Not', artworkUrl100: 'x' },
+    { artistName: 'Big Thief', trackName: 'Not', artworkUrl100: 'https://is1.mzstatic.com/a/b/100x100bb.jpg' }];
+  assert.equal(C.pickTrack(rs, 'Not', 'Big Thief').artistName, 'Big Thief');
+  assert.equal(C.pickTrack(rs, 'Song', 'Nobody'), null);
+  assert.equal(C.coverUrl(rs[1], 300), 'https://is1.mzstatic.com/a/b/300x300bb.jpg');
+  assert.equal(C.coverUrl({}), '');
+});
+
 test('all 7 sign-in services exist; unconfigured ones fall back to YouTube', () => {
   assert.deepEqual(Object.keys(C.PROVIDERS).sort(), ['amazon', 'apple', 'deezer', 'soundcloud', 'spotify', 'tidal', 'ytmusic']);
   for (const k of Object.keys(C.PROVIDERS)) {

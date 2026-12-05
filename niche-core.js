@@ -21,6 +21,19 @@
       ok.find(r => norm(r.artistName).includes(a)) || null;
   }
 
+  // Best match for a song even without a preview (used for cover art): artist must match.
+  function pickTrack(results, title, by) {
+    const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const a = norm(by).slice(0, 6), t = norm(title).slice(0, 6);
+    const ok = (results || []).filter(r => r && norm(r.artistName).includes(a));
+    return ok.find(r => norm(r.trackName).includes(t)) || ok[0] || null;
+  }
+  // iTunes artwork comes as 100x100; the same URL serves any size.
+  function coverUrl(r, size = 300) {
+    const u = (r && (r.artworkUrl100 || r.artworkUrl60)) || '';
+    return u ? u.replace(/\d+x\d+(bb)?\./, size + 'x' + size + 'bb.').replace(/['"()\\]/g, '') : '';
+  }
+
   /* ---------- sign-ins: 7 music services, YouTube as the free fallback ---------- */
   // flow: pkce = auth code + PKCE in the browser; token = implicit token; musickit = Apple's JS SDK.
   const PROVIDERS = {
@@ -162,6 +175,6 @@
     return items.filter(i => (i.reposts || 0) >= CAP).sort((a, b) => (b.maxedAt || 0) - (a.maxedAt || 0)).slice(0, n);
   }
 
-  return { CAP, itunesSearchUrl, pickPreview, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
+  return { CAP, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
     newProfile, eventWeight, recordEvent, score, recommend, rising, newArtists, goldNuggets };
 });
