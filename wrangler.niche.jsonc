@@ -1,0 +1,10 @@
+{
+  // Preview of the Niche app on workers.dev only (no custom domains, so shovelcreations.com is untouched)
+  "name": "niche-app",
+  "account_id": "40524b7e862ee0c64761c7c18bab2bba",
+  "workers_dev": true,
+  "compatibility_date": "2026-12-01",
+  "main": "worker.js",
+  "assets": { "directory": ".", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "niche-colisten", "database_id": "1e15ba85-010f-414d-8b42-06aceed3594a" }]
+}

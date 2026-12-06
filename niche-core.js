@@ -137,11 +137,12 @@
   function recommend(prof, items, opts = {}) {
     const n = opts.n || 10, explore = opts.explore == null ? 0.2 : opts.explore, now = opts.now || Date.now();
     const rnd = opts.rng || mulberry(opts.seed || 1);
-    const pool = items.filter(it => (it.reposts || 0) < CAP);
-    const ranked = pool.map(it => ({ it, s: score(prof, it, now) })).sort((x, y) => y.s - x.s);
+    const co = opts.co || {}, coOf = it => (co[it.id] || {}).score || 0;
+    const pool = items.filter(it => (it.reposts || 0) < CAP && !blocked(prof, it));
+    const ranked = pool.map(it => ({ it, s: score(prof, it, now) + 2.2 * coOf(it) })).sort((x, y) => y.s - x.s);
     const nExplore = Math.min(Math.round(n * explore), ranked.length);
     const known = new Set(Object.keys(prof.genres).filter(g => prof.genres[g] > 0.5));
-    const exploit = ranked.slice(0, n - nExplore).map(r => ({ item: r.it, score: r.s, why: 'match' }));
+    const exploit = ranked.slice(0, n - nExplore).map(r => coOf(r.it) >= 0.25 ? { item: r.it, score: r.s, why: 'co', from: co[r.it.id].from } : { item: r.it, score: r.s, why: 'match' });
     const taken = new Set(exploit.map(r => r.item.id));
     let cand = ranked.filter(r => !taken.has(r.it.id) && !known.has(r.it.sub) && !(prof.skips[r.it.id]));
     if (cand.length < nExplore) cand = ranked.filter(r => !taken.has(r.it.id));
@@ -175,9 +176,9 @@
     return items.filter(i => (i.reposts || 0) >= CAP).sort((a, b) => (b.maxedAt || 0) - (a.maxedAt || 0)).slice(0, n);
   }
   // Song radio: more like this one. Same genre first, then taste; never maxed songs.
-  function radio(prof, items, seed, n = 10, now = Date.now()) {
-    return items.filter(i => i.id !== seed.id && (i.reposts || 0) < CAP)
-      .map(i => ({ i, s: (i.sub === seed.sub ? 3 : 0) + (i.by === seed.by ? 1.5 : 0) + score(prof, i, now) }))
+  function radio(prof, items, seed, n = 10, now = Date.now(), co = {}) {
+    return items.filter(i => i.id !== seed.id && (i.reposts || 0) < CAP && !blocked(prof, i))
+      .map(i => ({ i, s: (i.sub === seed.sub ? 3 : 0) + (i.by === seed.by ? 1.5 : 0) + 3 * ((co[i.id] || {}).score || 0) + score(prof, i, now) }))
       .sort((a, b) => b.s - a.s).slice(0, n).map(x => x.i);
   }
   function byArtist(items, name) { return items.filter(i => i.by === name).sort((a, b) => (b.postedAt || 0) - (a.postedAt || 0)); }
@@ -185,6 +186,45 @@
   function shareUrl(base, id) { return base.replace(/#.*$/, '') + '#song=' + encodeURIComponent(id); }
   function parseShare(hash) { const m = /^#song=([^&]+)/.exec(hash || ''); return m ? decodeURIComponent(m[1]) : null; }
 
-  return { CAP, radio, byArtist, shareUrl, parseShare, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
+  /* ---------- co-listen: "people who like what you like also like" (item-item collaborative filtering) ---------- */
+  const songKey = it => ((it.by || '') + '|' + (it.title || '')).toLowerCase().slice(0, 200);
+  // Songs you clearly like, strongest first: saves, reposts and songs played most of the way.
+  function likedKeys(prof, items, n = 15) {
+    const w = prof.likes || {};
+    return items.filter(it => (w[songKey(it)] || 0) > 0).sort((a, b) => w[songKey(b)] - w[songKey(a)]).slice(0, n).map(songKey);
+  }
+  function noteLike(prof, item, weight) {
+    prof.likes = prof.likes || {}; const k = songKey(item);
+    prof.likes[k] = (prof.likes[k] || 0) + weight;
+    if (prof.likes[k] <= 0) delete prof.likes[k];
+    return prof.likes[k] || 0;
+  }
+  // pairs: [[seedKey, otherKey, sharedListeners]]; totals: {key: listeners}. Cosine similarity, summed over your seeds.
+  function coScores(pairs, totals, seeds) {
+    const want = new Set(seeds), out = {};
+    for (const [a, b, n] of pairs || []) {
+      if (!want.has(a) || want.has(b)) continue;
+      const s = n / Math.sqrt((totals[a] || n) * (totals[b] || n));
+      const o = out[b] || (out[b] = { score: 0, from: a, best: 0 });
+      o.score += s; if (s > o.best) { o.best = s; o.from = a; }
+    }
+    const max = Math.max(0, ...Object.values(out).map(o => o.score));
+    for (const k in out) out[k].score = max ? out[k].score / max : 0;
+    return out;
+  }
+  // Not for me: hide a song or a whole artist from every row.
+  const blocked = (prof, it) => !!((prof.block || {}).songs || {})[it.id] || !!((prof.block || {}).artists || {})[it.by];
+  function block(prof, kind, val) { prof.block = prof.block || { songs: {}, artists: {} }; prof.block[kind][val] = 1; }
+  // Your sound: top genres and artists, how niche your ear is.
+  function insights(prof, items) {
+    const pos = m => Object.entries(m || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const g = pos(prof.genres), tot = g.reduce((a, [, v]) => a + v, 0) || 1;
+    const heard = items.filter(it => prof.heard && prof.heard[it.id]);
+    const niche = heard.length ? Math.round(100 * heard.reduce((a, it) => a + (1 - Math.min(1, (it.reposts || 0) / CAP)), 0) / heard.length) : 0;
+    return { genres: g.slice(0, 5).map(([name, v]) => ({ name, pct: Math.round(100 * v / tot) })), artists: pos(prof.artists).slice(0, 5).map(([name]) => name),
+      songs: heard.length, minutes: Math.round(Object.values(prof.heard || {}).reduce((a, s) => a + s, 0) / 60), niche };
+  }
+
+  return { CAP, songKey, likedKeys, noteLike, coScores, blocked, block, insights, radio, byArtist, shareUrl, parseShare, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
     newProfile, eventWeight, recordEvent, score, recommend, rising, newArtists, goldNuggets };
 });

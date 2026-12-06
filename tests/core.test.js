@@ -144,6 +144,33 @@ test('artist page lists their songs; share links round-trip', () => {
   assert.equal(C.parseShare('#app'), null);
 });
 
+test('co-listen: fans of songs you like lift what they also play', () => {
+  const p = C.newProfile();
+  const kA = C.songKey(ITEMS[0]), kE = C.songKey(ITEMS[4]), kF = C.songKey(ITEMS[5]), kC = C.songKey(ITEMS[2]);
+  assert.equal(C.noteLike(p, ITEMS[0], 2), 2);
+  assert.deepEqual(C.likedKeys(p, ITEMS), [kA]);
+  const co = C.coScores([[kA, kE, 6], [kA, kF, 1], [kC, kF, 9]], { [kA]: 8, [kE]: 7, [kF]: 20, [kC]: 9 }, [kA]);
+  assert.equal(co[kE].score, 1); assert.equal(co[kE].from, kA);
+  assert.ok(co[kF].score < 0.2, 'pairs from songs you do not like are ignored');
+  const byId = { e: co[kE], f: co[kF] };
+  const recs = C.recommend(p, ITEMS, { n: 3, explore: 0, now: NOW, co: byId });
+  assert.equal(recs[0].item.id, 'e'); assert.equal(recs[0].why, 'co'); assert.equal(recs[0].from, kA);
+  assert.equal(C.noteLike(p, ITEMS[0], -5), 0); assert.deepEqual(C.likedKeys(p, ITEMS), []);
+});
+
+test('not for me hides songs and artists; insights sum up your sound', () => {
+  const p = C.newProfile();
+  C.block(p, 'songs', 'a'); C.block(p, 'artists', 'Geese');
+  const ids = C.recommend(p, ITEMS, { n: 10, explore: 0, now: NOW }).map(r => r.item.id);
+  assert.ok(!ids.includes('a') && !ids.includes('e'));
+  assert.ok(!C.radio(p, ITEMS, ITEMS[1], 10, NOW).some(i => i.id === 'a' || i.id === 'e'));
+  C.recordEvent(p, ITEMS[1], { type: 'listen', seconds: 30, duration: 30 }, NOW);
+  C.recordEvent(p, ITEMS[5], { type: 'listen', seconds: 90, duration: 30 }, NOW);
+  const s = C.insights(p, ITEMS);
+  assert.equal(s.genres[0].name, 'Jazz'); assert.equal(s.songs, 2); assert.equal(s.minutes, 2);
+  assert.ok(s.niche > 70 && s.niche <= 100);
+});
+
 test('app page loads core + config and shows the three rows and sign-ins', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /<script src="config\.js"><\/script>/);
