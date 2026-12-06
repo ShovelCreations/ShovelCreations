@@ -367,7 +367,14 @@ footer .motto{font-family:var(--display);font-weight:800;color:var(--ink);font-s
 .mini .iconbtn{width:34px;height:34px}
 .mini.hidden{display:none}
 @media (min-width:1024px){.mini{left:12px;right:auto;bottom:16px;width:250px}}
-.welcome .signin .btn{justify-content:flex-start}
+.welcome .cw{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px;text-align:center}
+.wsign{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 4px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform .12s,background .12s,border-color .12s}
+.wbtn .logo{width:24px;height:24px}
+.wbtn:hover,.wbtn:focus-visible{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.25);transform:translateY(-1px);outline:none}
+.wbtn:active{transform:scale(.97)}
+.wbtn.main{grid-column:1/-1;flex-direction:row;gap:10px;padding:13px;font-size:15px;background:#fff;color:#111;border-color:#fff}
+.wbtn.main:hover,.wbtn.main:focus-visible{background:#eee}
 .welcome .or{text-align:center;color:var(--muted);font-size:12px;margin:12px 0}
 @keyframes rise{from{transform:translateY(14px);opacity:.4}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -795,7 +802,8 @@ function toggleFollow(name){const f=S.me.follows||(S.me.follows={});if(f[name])d
 function openWelcome(){const ks=['ytmusic',...Object.keys(NicheCore.PROVIDERS).filter(k=>k!=='ytmusic')];
   sheet(`<div class="welcome"><span class="glow" style="display:block;width:44px;color:#fff">${SHOVEL}</span><h2 style="margin-top:8px">Sign in to Niche</h2>
    <p class="subh">Sign in with your music app. Songs open there, and Niche learns your taste faster. Or just start digging.</p>
-   <div class="signin">${ks.map(k=>`<button type="button" class="btn${k==='ytmusic'?' primary':''}" data-act="wsignin" data-p="${k}">${logo(SERVICES[k].logo)}Continue with ${k==='ytmusic'?'Google (YouTube Music)':esc(SERVICES[k].name)}</button>`).join('')}</div>
+   <div class="cw">Continue with</div>
+   <div class="wsign">${ks.map(k=>`<button type="button" class="wbtn${k==='ytmusic'?' main':''}" data-act="wsignin" data-p="${k}" aria-label="Continue with ${k==='ytmusic'?'Google':esc(SERVICES[k].name)}">${logo(SERVICES[k].logo)}<span>${k==='ytmusic'?'Google':esc(SERVICES[k].name)}</span></button>`).join('')}</div>
    <div class="or">or</div><button class="btn ghost wide" data-act="guest">Continue without signing in</button>
    <p class="hint" style="text-align:center;margin-top:10px">Niche never sees your password. You can sign in later in Settings.</p></div>`);}
 function renderDig(){
