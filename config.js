@@ -4,7 +4,7 @@ window.NICHE_CONFIG = {
   redirectUri: location.origin + '/',
   clientIds: {
     spotify: '',     // developer.spotify.com/dashboard
-    google: '',      // console.cloud.google.com (YouTube Music, YouTube Data API v3)
+    google: '695696494123-o753t1f375fl1h1e88170ln58t6aogel.apps.googleusercontent.com', // console.cloud.google.com (YouTube Music, YouTube Data API v3)
     soundcloud: '',  // soundcloud.com/you/apps
     amazon: '',      // developer.amazon.com (Login with Amazon)
     deezer: '',      // developers.deezer.com/myapps

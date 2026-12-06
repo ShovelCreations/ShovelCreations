@@ -151,5 +151,6 @@ test('app page loads core + config and shows the three rows and sign-ins', () =>
   for (const s of ['For you', 'Rising', 'New Artists', 'Gold Nuggets', 'Sign in', 'Continue without signing in', 'Play Flow', 'Song radio', 'manifest.webmanifest']) assert.ok(html.includes(s), s);
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'config.js'), 'utf8');
   assert.ok(!/secret\w*\s*:/i.test(cfg), 'no client secrets in config');
-  assert.ok(!/:\s*'[^']{8,}'/.test(cfg), 'IDs/tokens left empty until apps are registered');
+  const vals = [...cfg.matchAll(/:\s*'([^']{8,})'/g)].map(m => m[1]);
+  assert.ok(vals.every(v => /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v)), 'only public Google client IDs are filled in');
 });
