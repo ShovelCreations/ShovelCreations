@@ -1,0 +1,21 @@
+{
+  "name": "niche-app",
+  "private": true,
+  "scripts": {
+    "build": "wrangler deploy --dry-run -c wrangler.niche.jsonc --outdir .build",
+    "lint": "eslint .",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/",
+    "db:local": "wrangler d1 execute niche-colisten --local -c wrangler.niche.jsonc --file schema.sql",
+    "db:remote": "wrangler d1 execute niche-colisten --remote -c wrangler.niche.jsonc --file schema.sql",
+    "dev": "wrangler dev -c wrangler.niche.jsonc --port 8787",
+    "e2e": "playwright test",
+    "deploy:preview": "wrangler deploy -c wrangler.niche.jsonc"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.2",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "wrangler": "^4.171.0"
+  }
+}

@@ -6,5 +6,6 @@
   "compatibility_date": "2026-12-01",
   "main": "worker.js",
   "assets": { "directory": ".", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "vars": { "GOOGLE_CLIENT_ID": "695696494123-o753t1f375fl1h1e88170ln58t6aogel.apps.googleusercontent.com" },
   "d1_databases": [{ "binding": "DB", "database_name": "niche-colisten", "database_id": "1e15ba85-010f-414d-8b42-06aceed3594a" }]
 }
