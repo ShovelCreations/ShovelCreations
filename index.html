@@ -846,7 +846,7 @@ function openWelcome(){const ks=['google',...Object.keys(NicheCore.PROVIDERS)];
    <div class="cw">Continue with</div>
    <div class="wsign">${ks.map(k=>{const g=k==='google',n=g?'Google':esc(SERVICES[k].name);return `<button type="button" class="wbtn${g?' main':''}" data-act="wsignin" data-p="${k}" aria-label="Continue with ${n}">${logo(g?'google':SERVICES[k].logo)}<span>${n}</span></button>`;}).join('')}</div>
    <div class="or">or</div><button class="btn ghost wide" data-act="guest">Continue without signing in</button>
-   <p class="hint" style="text-align:center;margin-top:10px">Niche never sees your password. You can sign in later in Settings.</p></div>`);}
+   <p class="hint" style="text-align:center;margin-top:10px">Niche never sees your password. You can sign in later in Settings.<br><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p></div>`);}
 function renderDig(){
   const m=S.me,pct=Math.min(100,m.dugToday/m.goal*100);
   const head=`<div class="goalbar"><div class="row1"><span>Heard today <b class="num" style="color:var(--ink)" id="dugN">${m.dugToday} / ${m.goal}</b></span>
