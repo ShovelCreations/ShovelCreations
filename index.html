@@ -691,11 +691,20 @@ async function pullAccount(force){const me=await api('me');
   const a=S.me.account;
   Object.assign(a,{name:me.user.name,pic:me.user.pic,email:me.user.email});
   if(me.data&&(me.v>(a.v||0)||force)){takeServer(me);saveLocal();render();}else if(a.dirty||!me.data)pushNow();}
+// Signing in on a device you already used as a guest keeps both: lists and maps are joined, counts take the higher one.
+function mergeMe(srv,loc){const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v),out=Object.assign({},srv);
+  for(const k in loc){const a=srv[k],b=loc[k];
+    if(a==null||a===''||(isObj(a)&&!Object.keys(a).length)||(Array.isArray(a)&&!a.length))out[k]=b;
+    else if(Array.isArray(a)&&Array.isArray(b))out[k]=[...new Set([...a,...b])];
+    else if(isObj(a)&&isObj(b))out[k]=mergeMe(a,b);
+    else if(typeof a==='boolean')out[k]=a||b;
+    else if(typeof a==='number'&&typeof b==='number'&&/total|streak|updated|badge/i.test(k))out[k]=Math.max(a,b);}
+  return out;}
 async function loginServer(idToken,nonce){const r=await api('auth/google',{idToken,nonce,guest:S.me.uid||''});
   if(!r||!r.user){toast('Google login didn’t finish. Try again.');return;}
   S.me.account={id:r.user.id,name:r.user.name,pic:r.user.pic,email:r.user.email,v:0};S.me.uid=r.user.id;
   const me=await api('me');
-  if(me&&me.data){takeServer(me);toast('Welcome back'+(r.user.name?', '+esc(r.user.name.split(' ')[0]):'')+'. Your digs are loaded.');}
+  if(me&&me.data){const local=syncable();me.data=mergeMe(me.data,local);takeServer(me);lastSync='';pushSoon();toast('Welcome back'+(r.user.name?', '+esc(r.user.name.split(' ')[0]):'')+'. Your digs are loaded.');}
   else{if(!S.me.name&&r.user.name)S.me.name=r.user.name;await pushNow();toast('Signed in. Your digs now save to your account.');}
   saveLocal();coLoad(true);render();if(!S.me.onboarded)openOnboard();}
 function logout(){api('auth/logout',{});const k=S.me.uid;S=fresh();S.me.welcomed=true;saveLocal();closeSheet();render();openWelcome();toast('Signed out. Your data is safe in your account.');}
