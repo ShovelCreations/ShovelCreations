@@ -39,27 +39,30 @@
   const PROVIDERS = {
     spotify: { name: 'Spotify', flow: 'pkce', auth: 'https://accounts.spotify.com/authorize', token: 'https://accounts.spotify.com/api/token', scope: 'user-read-email user-top-read user-library-read' },
     apple: { name: 'Apple Music', flow: 'musickit', sdk: 'https://js-cdn.music.apple.com/musickit/v3/musickit.js', idKey: 'appleDeveloperToken' },
-    ytmusic: { name: 'YouTube Music', flow: 'token', auth: 'https://accounts.google.com/o/oauth2/v2/auth', scope: 'openid email profile https://www.googleapis.com/auth/youtube.readonly', idKey: 'google', idToken: true },
+    ytmusic: { name: 'YouTube Music', flow: 'token', auth: 'https://accounts.google.com/o/oauth2/v2/auth', scope: 'https://www.googleapis.com/auth/youtube.readonly', idKey: 'google' },
     soundcloud: { name: 'SoundCloud', flow: 'pkce', auth: 'https://secure.soundcloud.com/authorize', token: 'https://secure.soundcloud.com/oauth/token', scope: '' },
     amazon: { name: 'Amazon Music', flow: 'token', auth: 'https://www.amazon.com/ap/oa', scope: 'profile' },
     deezer: { name: 'Deezer', flow: 'token', auth: 'https://connect.deezer.com/oauth/auth.php', scope: 'basic_access,email,listening_history', idParam: 'app_id', scopeParam: 'perms' },
     tidal: { name: 'Tidal', flow: 'pkce', auth: 'https://login.tidal.com/authorize', token: 'https://auth.tidal.com/v1/oauth2/token', scope: 'user.read collection.read' }
   };
+  // Niche account login: name, email and photo only (no Google review needed). Music access stays separate above.
+  const LOGIN = { google: { name: 'Google', flow: 'id', auth: 'https://accounts.google.com/o/oauth2/v2/auth', scope: 'openid email profile', idKey: 'google' } };
   const FALLBACK = { key: 'youtube', name: 'YouTube', flow: 'none', search: q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) };
 
   const clientIdFor = (key, config) => {
-    const p = PROVIDERS[key]; if (!p || !config) return '';
+    const p = PROVIDERS[key] || LOGIN[key]; if (!p || !config) return '';
     if (p.idKey === 'appleDeveloperToken') return config.appleDeveloperToken || '';
     return ((config.clientIds || {})[p.idKey || key] || '').trim();
   };
   const isConfigured = (key, config) => !!clientIdFor(key, config);
   // The service to sign in with, or the YouTube fallback when its OAuth ID isn't set yet.
   function resolveProvider(key, config) {
-    if (PROVIDERS[key] && isConfigured(key, config)) return Object.assign({ key }, PROVIDERS[key]);
+    const p = PROVIDERS[key] || LOGIN[key];
+    if (p && isConfigured(key, config)) return Object.assign({ key }, p);
     return Object.assign({ wanted: key || null }, FALLBACK);
   }
   function buildAuthUrl(key, config, opts = {}) {
-    const p = PROVIDERS[key], id = clientIdFor(key, config);
+    const p = PROVIDERS[key] || LOGIN[key], id = clientIdFor(key, config);
     if (!p || !id || p.flow === 'musickit') return null;
     const q = new URLSearchParams();
     q.set(p.idParam || 'client_id', id);
@@ -68,7 +71,7 @@
     q.set('state', opts.state || '');
     if (p.flow === 'pkce') {
       q.set('response_type', 'code'); q.set('code_challenge_method', 'S256'); q.set('code_challenge', opts.codeChallenge || '');
-    } else if (p.idToken) { q.set('response_type', 'token id_token'); q.set('nonce', opts.nonce || ''); q.set('prompt', 'select_account'); }
+    } else if (p.flow === 'id') { q.set('response_type', 'id_token'); q.set('nonce', opts.nonce || ''); q.set('prompt', 'select_account'); }
     else q.set('response_type', 'token');
     return p.auth + '?' + q.toString();
   }
@@ -78,6 +81,7 @@
     const get = k => u.searchParams.get(k) || h.get(k);
     if (get('error')) return { error: get('error'), state: get('state') };
     if (get('access_token')) return { token: get('access_token'), idToken: get('id_token') || null, state: get('state'), expiresIn: +(get('expires_in') || 3600) };
+    if (get('id_token')) return { idToken: get('id_token'), state: get('state') };
     if (get('code')) return { code: get('code'), state: get('state') };
     return null;
   }
@@ -226,6 +230,6 @@
       songs: heard.length, minutes: Math.round(Object.values(prof.heard || {}).reduce((a, s) => a + s, 0) / 60), niche };
   }
 
-  return { CAP, songKey, likedKeys, noteLike, coScores, blocked, block, insights, radio, byArtist, shareUrl, parseShare, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
+  return { CAP, songKey, likedKeys, noteLike, coScores, blocked, block, insights, radio, byArtist, shareUrl, parseShare, itunesSearchUrl, pickPreview, pickTrack, coverUrl, PROVIDERS, LOGIN, FALLBACK, isConfigured, resolveProvider, buildAuthUrl, parseCallback, randomVerifier, pkceChallenge,
     newProfile, eventWeight, recordEvent, score, recommend, rising, newArtists, goldNuggets };
 });

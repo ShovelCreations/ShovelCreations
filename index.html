@@ -620,6 +620,7 @@ function fresh(){
     me:{name:'',handle:'',role:'Discoverer',bio:'',banner:0,accent:'#e8b64c',niches:[],service:null,reposts:{},saved:{},dug:{},dugToday:0,totalDug:0,goal:20,streak:1,lastDay:today(),freeLeft:10,badges:{},joinedNo:742,onboarded:false}};
 }
 function load(){try{const r=localStorage.getItem('niche.v1');if(r){const o=JSON.parse(r);if(o&&o.v===3)return o;}}catch(e){}return null;}
+LOGOS.google={c:'#4285F4',d:'M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z'};
 function saveLocal(){try{localStorage.setItem('niche.v1',JSON.stringify(S));}catch(e){}}
 function save(){saveLocal();pushSoon();}
 let S = load()||fresh();
@@ -676,13 +677,14 @@ function api(p,b,method){if(!/^https?:/.test(location.protocol))return Promise.r
   return fetch('/api/'+p,m==='GET'?{credentials:'same-origin'}:{method:m,credentials:'same-origin',headers:{'content-type':'application/json','x-niche':'1'},body,keepalive:!!body&&body.length<60000})
    .then(r=>{api.status=r.status;return r.ok?r.json():null;}).catch(()=>{api.status=0;return null;});}
 /* ---------- Niche account: Google login, server session cookie, encrypted cloud copy of your data ---------- */
-var syncT=0;
+var syncT=0,lastSync='';
 const syncable=()=>{const m=Object.assign({},S.me);delete m.auth;delete m.uid;delete m.account;return m;};
-function pushSoon(){if(!S.me||!S.me.account)return;S.me.account.dirty=1;clearTimeout(syncT);syncT=setTimeout(pushNow,1500);}
-async function pushNow(){const a=S.me.account;if(!a)return;clearTimeout(syncT);const r=await api('me/data',{data:syncable(),base:a.v||0},'PUT');
-  if(r&&r.v){a.v=r.v;a.dirty=0;saveLocal();}else if(api.status===409)await pullAccount(true);else if(api.status===401)lostSession();}
+function pushSoon(){if(!S.me||!S.me.account)return;clearTimeout(syncT);syncT=setTimeout(pushNow,1500);}
+async function pushNow(){const a=S.me.account;if(!a)return;clearTimeout(syncT);const s=JSON.stringify(syncable());if(s===lastSync){a.dirty=0;return;}
+  a.dirty=1;const r=await api('me/data',{data:JSON.parse(s),base:a.v||0},'PUT');
+  if(r&&r.v){a.v=r.v;a.dirty=0;lastSync=s;saveLocal();}else if(api.status===409)await pullAccount(true);else if(api.status===401)lostSession();}
 function lostSession(){S.me.account=null;saveLocal();toast('You were signed out. Sign in with Google to sync again.');}
-function takeServer(me){const keep={auth:S.me.auth,uid:S.me.uid,account:Object.assign({},S.me.account,{v:me.v,dirty:0})};S.me=Object.assign(fresh().me,me.data,keep);}
+function takeServer(me){const keep={auth:S.me.auth,uid:S.me.uid,account:Object.assign({},S.me.account,{v:me.v,dirty:0})};S.me=Object.assign(fresh().me,me.data,keep);lastSync=JSON.stringify(syncable());}
 async function pullAccount(force){const me=await api('me');
   if(!me||!me.user){if(api.status===401&&S.me.account)lostSession();return;}
   if(!S.me.account||S.me.account.id!==me.user.id){S.me.account={id:me.user.id,v:0};S.me.uid=me.user.id;force=true;}
@@ -838,11 +840,11 @@ function shareSong(id){const it=byId(id),url=NicheCore.shareUrl(location.href,id
   if(navigator.share)navigator.share({title:it.title+' by '+it.by,text:'Found this on Niche before anyone else:',url}).catch(()=>{});
   else navigator.clipboard.writeText(url).then(()=>toast('Link copied.'),()=>toast(url));}
 function toggleFollow(name){const f=S.me.follows||(S.me.follows={});if(f[name])delete f[name];else{f[name]=1;const top=NicheCore.byArtist(S.items,name)[0];if(top)learn(top.id,'save');}save();openArtist(name);toast(f[name]?`Following ${esc(name)}. Their new songs show up in For you.`:`Unfollowed ${esc(name)}.`);}
-function openWelcome(){const ks=['ytmusic',...Object.keys(NicheCore.PROVIDERS).filter(k=>k!=='ytmusic')];
+function openWelcome(){const ks=['google',...Object.keys(NicheCore.PROVIDERS)];
   sheet(`<div class="welcome"><span class="glow" style="display:block;width:44px;color:#fff">${SHOVEL}</span><h2 style="margin-top:8px">Sign in to Niche</h2>
-   <p class="subh">Sign in with your music app. Songs open there, and Niche learns your taste faster. Or just start digging.</p>
+   <p class="subh">Sign in with Google to save your digs on any device. Or pick your music app so songs open there.</p>
    <div class="cw">Continue with</div>
-   <div class="wsign">${ks.map(k=>`<button type="button" class="wbtn${k==='ytmusic'?' main':''}" data-act="wsignin" data-p="${k}" aria-label="Continue with ${k==='ytmusic'?'Google':esc(SERVICES[k].name)}">${logo(SERVICES[k].logo)}<span>${k==='ytmusic'?'Google':esc(SERVICES[k].name)}</span></button>`).join('')}</div>
+   <div class="wsign">${ks.map(k=>{const g=k==='google',n=g?'Google':esc(SERVICES[k].name);return `<button type="button" class="wbtn${g?' main':''}" data-act="wsignin" data-p="${k}" aria-label="Continue with ${n}">${logo(g?'google':SERVICES[k].logo)}<span>${n}</span></button>`;}).join('')}</div>
    <div class="or">or</div><button class="btn ghost wide" data-act="guest">Continue without signing in</button>
    <p class="hint" style="text-align:center;margin-top:10px">Niche never sees your password. You can sign in later in Settings.</p></div>`);}
 function renderDig(){
@@ -1107,7 +1109,7 @@ function openSound(){const s=NicheCore.insights(taste(),S.items.filter(x=>x.cat=
    :'<p class="subh">Play a few songs. Your sound shows up here.</p>'}`);}
 function openSettings(){const m=S.me;
   sheet(`<button class="iconbtn x" data-act="close" aria-label="Close">${ic('x')}</button><h2>Settings</h2>
-   ${m.account?`<div class="card" style="margin-top:12px"><b>Your Niche account</b><p>${esc(m.account.name||'')} · ${esc(m.account.email||'')}<br>User ID <code>${esc(m.account.id)}</code><br>Your digs save to your account, encrypted. Sign in on any device to get them back.</p><div class="signin"><button type="button" class="btn" data-act="logout">Sign out</button><button type="button" class="btn" data-act="delacct">Delete account</button></div></div>`:`<div class="card" style="margin-top:12px"><b>Save your digs</b><p>Sign in with Google to keep your digs safe and use them on any device.</p><div class="signin"><button type="button" class="btn" data-act="signin" data-p="ytmusic">${logo(SERVICES.ytmusic.logo)}Google</button></div></div>`}
+   ${m.account?`<div class="card" style="margin-top:12px"><b>Your Niche account</b><p>${esc(m.account.name||'')} · ${esc(m.account.email||'')}<br>User ID <code>${esc(m.account.id)}</code><br>Your digs save to your account, encrypted. Sign in on any device to get them back.</p><div class="signin"><button type="button" class="btn" data-act="logout">Sign out</button><button type="button" class="btn" data-act="delacct">Delete account</button></div></div>`:`<div class="card" style="margin-top:12px"><b>Save your digs</b><p>Sign in with Google to keep your digs safe and use them on any device.</p><div class="signin"><button type="button" class="btn" data-act="signin" data-p="google">${logo('google')}Google</button></div></div>`}
    <button class="btn gold wide" style="margin:14px 0 6px" data-act="mission">${SHOVEL.replace('<svg','<svg style="width:18px;height:18px"')}Our mission</button>
    <div class="field"><label for="sGoal">Daily dig goal</label><select id="sGoal">${[10,20,30,50].map(g=>`<option value="${g}" ${g===m.goal?'selected':''}>${g} finds a day</option>`).join('')}</select></div>
    <div class="field"><span class="flabel">Open songs in</span><div class="svcs" id="sSvc">${svcButtons(m.service||'spotify')}</div><span class="hint">Pick YouTube if you don’t pay for a music app: every song opens there for free. Previews in Niche are 30-second clips from Apple whichever you pick.</span></div>
@@ -1135,7 +1137,8 @@ async function oauthReturn(){const r=NicheCore.parseCallback(location.href);if(!
   sessionStorage.removeItem('niche.oauth');history.replaceState(null,'',location.pathname+'#app');
   if(!pend||r.state!==pend.state){toast('Sign-in check failed. Try again.');return;}
   if(r.error){toast('Sign-in was cancelled.');return;}
-  if(r.token){finishAuth(pend.k,r);render();if(r.idToken)await loginServer(r.idToken,pend.nonce);return;}
+  if(r.idToken&&!r.token){await loginServer(r.idToken,pend.nonce);return;}
+  if(r.token){finishAuth(pend.k,r);render();return;}
   const p=NicheCore.PROVIDERS[pend.k];
   try{const res=await fetch(p.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code:r.code,redirect_uri:CFG.redirectUri,client_id:CFG.clientIds[p.idKey||pend.k],code_verifier:pend.ver})});
     const j=await res.json();if(!j.access_token)throw new Error('no token');finishAuth(pend.k,{token:j.access_token,expiresIn:j.expires_in});render();}catch(e){toast('Couldn’t finish signing in.');}}

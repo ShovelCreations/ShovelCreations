@@ -59,11 +59,15 @@ test('configured services build correct OAuth URLs', () => {
   assert.equal(sp.searchParams.get('response_type'), 'code');
   assert.equal(sp.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(sp.searchParams.get('redirect_uri'), 'https://niche.test/');
-  const yt = new URL(C.buildAuthUrl('ytmusic', cfg, { state: 's', nonce: 'n1' }));
-  assert.equal(yt.searchParams.get('client_id'), 'g1'); assert.equal(yt.searchParams.get('response_type'), 'token id_token');
-  assert.equal(yt.searchParams.get('nonce'), 'n1');
-  assert.match(yt.searchParams.get('scope'), /^openid email profile .*youtube\.readonly/);
-  assert.equal(C.parseCallback('https://x/#access_token=t&id_token=i.j.k&state=s').idToken, 'i.j.k');
+  const yt = new URL(C.buildAuthUrl('ytmusic', cfg, { state: 's' }));
+  assert.equal(yt.searchParams.get('client_id'), 'g1'); assert.equal(yt.searchParams.get('response_type'), 'token');
+  assert.match(yt.searchParams.get('scope'), /youtube\.readonly/);
+  // Niche login asks only for name, email and photo, so Google needs no app review.
+  const gl = new URL(C.buildAuthUrl('google', cfg, { state: 's', nonce: 'n1' }));
+  assert.equal(gl.searchParams.get('client_id'), 'g1'); assert.equal(gl.searchParams.get('response_type'), 'id_token');
+  assert.equal(gl.searchParams.get('scope'), 'openid email profile'); assert.equal(gl.searchParams.get('nonce'), 'n1');
+  assert.equal(C.resolveProvider('google', cfg).flow, 'id');
+  assert.deepEqual(C.parseCallback('https://x/#id_token=i.j.k&state=s'), { idToken: 'i.j.k', state: 's' });
   const dz = new URL(C.buildAuthUrl('deezer', cfg, {}));
   assert.equal(dz.searchParams.get('app_id'), 'dz1'); assert.ok(dz.searchParams.get('perms'));
   for (const k of ['soundcloud', 'tidal']) assert.equal(new URL(C.buildAuthUrl(k, cfg, {})).searchParams.get('response_type'), 'code');
