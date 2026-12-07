@@ -1,0 +1,59 @@
+// Music source: Audius open API (artists upload and allow streaming through it). Pure helpers + fetchers.
+export const API = 'https://api.audius.co/v1';
+export const APP = 'niche';
+export const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
+
+// Audius art lives on many nodes and some are down; route it through our /api/m/art proxy, which tries the mirrors
+export function artUrl(art) {
+  const m = String((art && (art['480x480'] || art['150x150'])) || '').match(/^https:\/\/([a-z0-9.-]+)\/content\/([a-z0-9]{20,120})\/(480x480|150x150)\.jpg$/i);
+  if (!m) return '';
+  const hosts = [m[1], ...((art.mirrors || []).map(u => (String(u).match(/^https:\/\/([a-z0-9.-]+)\/?$/i) || [])[1]).filter(Boolean))].slice(0, 5);
+  return `/api/m/art/${m[2]}/${m[3]}?h=${hosts.join(',')}`;
+}
+
+// keep only what the app needs; drop gated or unstreamable tracks
+export function normTrack(t) {
+  if (!t || !t.id || !t.title || t.is_streamable === false || t.is_stream_gated || t.is_delete || t.is_unlisted) return null;
+  return {
+    id: String(t.id), t: String(t.title).slice(0, 200), a: String((t.user && t.user.name) || 'Unknown').slice(0, 120),
+    aid: String((t.user && t.user.id) || ''), art: artUrl(t.artwork), d: Number(t.duration) || 0,
+    g: t.genre || '', m: t.mood || '', tags: String(t.tags || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 6)
+  };
+}
+export const normList = arr => {
+  const seen = new Set(), out = [];
+  for (const x of arr || []) { const n = normTrack(x); if (n && !seen.has(n.id)) { seen.add(n.id); out.push(n); } }
+  return out;
+};
+export const streamUrl = id => `${API}/tracks/${encodeURIComponent(id)}/stream?app_name=${APP}`;
+
+// radio: same artist + same genre/mood + matching tags, seed first, no repeats, artists spread out
+export function mixRadio(seed, pools, max = 40) {
+  const seen = new Set([seed.id]), out = [seed], byArtist = {};
+  const all = pools.flat().filter(t => t && !seen.has(t.id) && (seen.add(t.id) || true));
+  const score = t => (t.g === seed.g ? 2 : 0) + (t.m && t.m === seed.m ? 1 : 0) + t.tags.filter(x => seed.tags.includes(x)).length + (t.aid === seed.aid ? 1.5 : 0);
+  all.sort((x, y) => score(y) - score(x));
+  for (const t of all) {
+    if (out.length >= max) break;
+    byArtist[t.aid] = (byArtist[t.aid] || 0) + 1;
+    if (byArtist[t.aid] > 3) continue;
+    out.push(t);
+  }
+  return out;
+}
+
+// parse "Artist - Title" lines (pasted list import)
+export function parseLines(text, max = 100) {
+  return String(text || '').split(/\r?\n/).map(l => l.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).slice(0, max).map(l => {
+    const m = l.split(/\s+[-–—]\s+/);
+    return m.length >= 2 ? { a: m[0].trim(), t: m.slice(1).join(' - ').trim() } : { a: '', t: l };
+  });
+}
+
+export async function audius(path, params = {}) {
+  const u = new URL(API + path);
+  for (const [k, v] of Object.entries({ ...params, app_name: APP })) if (v !== undefined && v !== '') u.searchParams.set(k, v);
+  const r = await fetch(u, { headers: { accept: 'application/json' } });
+  if (!r.ok) throw new Error('audius ' + r.status);
+  return (await r.json()).data;
+}

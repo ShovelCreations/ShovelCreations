@@ -1,6 +1,11 @@
-// Niche API: Google login, sessions, encrypted + gzipped user data, co-listen ("fans of X also play").
-// Secrets: DATA_KEY (base64, 32 bytes). Vars: GOOGLE_CLIENT_ID. D1: DB.
+// Niche API: email + Google login, sessions, encrypted user data, shared playlists, music (Audius), co-listen.
+// Secrets: DATA_KEY (base64, 32 bytes); optional RESEND_API_KEY + MAIL_FROM (real email), TEST_KEY (test outbox),
+// SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY (imports). Vars: GOOGLE_CLIENT_ID. D1: DB.
+import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
+import { audius, normList, normTrack, mixRadio, parseLines } from './music.js';
+
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
+const TRACK_ID = /^[A-Za-z0-9]{1,20}$/, SHARE_ID = /^[a-z0-9]{10}$/;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const keyOk = k => typeof k === 'string' && k.length > 2 && k.length <= 200;
@@ -10,6 +15,7 @@ const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')
 const sha256 = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 const randId = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => '0123456789abcdefghijklmnopqrstuvwxyz'[b % 36]).join('');
 const bytes = x => x instanceof ArrayBuffer ? new Uint8Array(x) : new Uint8Array(x || []);
+const newToken = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
 
 // ---- keys: one secret, two derived keys (AES-GCM for data, HMAC for lookups) ----
 let KEYS = null;
@@ -65,30 +71,224 @@ async function session(req, env) {
   if (row.expires - Date.now() < 15 * DAY) await env.DB.prepare('UPDATE sessions SET expires=? WHERE token_hash=?').bind(Date.now() + 30 * DAY, await sha256(tok)).run();
   return row.user_id;
 }
+async function startSession(env, id) {
+  const tok = newToken(), now = Date.now();
+  await env.DB.batch([env.DB.prepare('INSERT INTO sessions(token_hash, user_id, created, expires) VALUES(?,?,?,?)').bind(await sha256(tok), id, now, now + 30 * DAY),
+    env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now)]);
+  return { 'set-cookie': setCookie(tok, 30 * 86400) };
+}
+async function userView(env, id) {
+  const [u, a] = await env.DB.batch([env.DB.prepare('SELECT profile, created FROM users WHERE id=?').bind(id), env.DB.prepare('SELECT verified, pass FROM accounts WHERE user_id=?').bind(id)]);
+  const ur = u.results[0]; if (!ur) return null;
+  const ar = a.results[0], prof = await open(env, id, ur.profile) || {};
+  return { id, name: prof.name || '', email: prof.email || '', pic: prof.pic || '', created: ur.created, verified: ar ? !!ar.verified : true, hasPassword: !!(ar && ar.pass) };
+}
 
-async function api(req, env, url) {
+// ---- email: Resend if configured, else a test outbox (only readable with TEST_KEY), else nothing ----
+async function sendMail(env, to, subject, text) {
+  if (env.RESEND_API_KEY && env.MAIL_FROM) {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to, subject, text }) });
+    if (!r.ok) console.log('mail failed', r.status);
+    return r.ok;
+  }
+  if (env.TEST_KEY) { await env.DB.prepare('INSERT INTO outbox(to_addr, subject, body, t) VALUES(?,?,?,?)').bind(to, subject, text, Date.now()).run(); return true; }
+  console.log('mail not configured'); return false;
+}
+async function mailToken(env, origin, uid, email, kind) {
+  const recent = await env.DB.prepare('SELECT created FROM tokens WHERE user_id=? AND kind=? ORDER BY created DESC LIMIT 1').bind(uid, kind).first();
+  if (recent && Date.now() - recent.created < 30e3) return false; // slow down repeats
+  const tok = newToken(), now = Date.now(), ttl = kind === 'reset' ? 3600e3 : DAY;
+  await env.DB.batch([env.DB.prepare('DELETE FROM tokens WHERE user_id=? AND kind=?').bind(uid, kind),
+    env.DB.prepare('INSERT INTO tokens(hash, user_id, kind, created, expires) VALUES(?,?,?,?,?)').bind(await sha256(tok), uid, kind, now, now + ttl)]);
+  const link = `${origin}/app/#/${kind}/${tok}`;
+  return kind === 'reset'
+    ? sendMail(env, email, 'Reset your Niche password', `Someone asked to reset your Niche password.\n\nSet a new one here (works for 1 hour):\n${link}\n\nIf this wasn't you, ignore this email.`)
+    : sendMail(env, email, 'Confirm your email for Niche', `Welcome to Niche!\n\nConfirm your email here:\n${link}\n\nIf you didn't sign up, ignore this email.`);
+}
+async function useToken(env, tok, kind) {
+  if (typeof tok !== 'string' || tok.length < 20 || tok.length > 100) return null;
+  const h = await sha256(tok), row = await env.DB.prepare('SELECT user_id, expires FROM tokens WHERE hash=? AND kind=?').bind(h, kind).first();
+  if (!row) return null;
+  await env.DB.prepare('DELETE FROM tokens WHERE hash=?').bind(h).run();
+  return row.expires < Date.now() ? null : row.user_id;
+}
+
+// ---- music: Audius via the worker, small normalized payloads, edge-cached ----
+// cover art: try each Audius node in turn, cache the first real image; if all are down, a plain placeholder (never a broken image)
+const ART_PH = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#2a2a30"/><path d="M20 32V16l12-3v16" fill="none" stroke="#77777f" stroke-width="2.5"/><circle cx="17" cy="32" r="3.5" fill="#77777f"/><circle cx="29" cy="29" r="3.5" fill="#77777f"/></svg>';
+async function artProxy(req, ctx, cid, size, hosts) {
+  const c = caches.default, key = new Request(`${new URL(req.url).origin}/api/m/art/${cid}/${size}`);
+  const hit = await c.match(key); if (hit) return hit;
+  for (const h of hosts) {
+    try {
+      const r = await fetch(`https://${h}/content/${cid}/${size}.jpg`, { signal: AbortSignal.timeout(4000), redirect: 'follow' });
+      const type = r.headers.get('content-type') || '';
+      const buf = r.ok && type.startsWith('image/') ? await r.arrayBuffer() : null; // read it all, so a node that drops mid-file counts as down
+      if (buf && buf.byteLength > 100) {
+        const out = new Response(buf, { headers: { 'content-type': type, 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
+        ctx.waitUntil(c.put(key, out.clone()));
+        return out;
+      }
+    } catch { /* node down, try the next one */ }
+  }
+  return new Response(ART_PH, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=300' } });
+}
+async function cached(req, ctx, ttl, fn) {
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '2'); // bump when the track shape changes
+  const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
+  const hit = await c.match(key); if (hit) return hit;
+  const r = json(await fn(), 200, { 'cache-control': `public, max-age=${ttl}` });
+  ctx.waitUntil(c.put(key, r.clone()));
+  return r;
+}
+const words = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/official|video|audio|lyrics?|hd|4k|ft\.?|feat\.?/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 1);
+function matchScore(want, got) {
+  const w = new Set(words(want.t)), g = words(got.t); if (!w.size) return 0;
+  let hit = 0; for (const x of g) if (w.has(x)) hit++;
+  const artist = want.a && words(want.a).some(x => words(got.a).includes(x)) ? 0.5 : 0;
+  return hit / w.size + artist;
+}
+async function importNames(env, kind, url) {
+  if (kind === 'spotify') {
+    if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return { error: 'Spotify import is not set up yet.', status: 501 };
+    const id = (String(url).match(/playlist[/:]([A-Za-z0-9]{10,40})/) || [])[1]; if (!id) return { error: 'Paste a Spotify playlist link.', status: 400 };
+    const t = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { authorization: 'Basic ' + btoa(env.SPOTIFY_CLIENT_ID + ':' + env.SPOTIFY_CLIENT_SECRET), 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials' }).then(r => r.json());
+    const r = await fetch(`https://api.spotify.com/v1/playlists/${id}?fields=name,tracks.items(track(name,artists(name)))`, { headers: { authorization: 'Bearer ' + t.access_token } });
+    if (!r.ok) return { error: 'Could not read that playlist. Is it public?', status: 400 };
+    const p = await r.json();
+    return { name: p.name, items: (p.tracks.items || []).filter(i => i.track).map(i => ({ t: i.track.name, a: (i.track.artists[0] || {}).name || '' })) };
+  }
+  if (kind === 'youtube') {
+    if (!env.YOUTUBE_API_KEY) return { error: 'YouTube import is not set up yet.', status: 501 };
+    const id = (String(url).match(/[?&]list=([A-Za-z0-9_-]{10,60})/) || [])[1]; if (!id) return { error: 'Paste a YouTube playlist link.', status: 400 };
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${id}&key=${env.YOUTUBE_API_KEY}`);
+    if (!r.ok) return { error: 'Could not read that playlist. Is it public?', status: 400 };
+    const p = await r.json();
+    return { name: 'YouTube import', items: (p.items || []).map(i => { const s = i.snippet || {}; const [a, ...t] = String(s.title || '').split(' - '); return t.length ? { a, t: t.join(' - ') } : { a: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, ''), t: s.title || '' }; }) };
+  }
+  return { error: 'Unknown import type.', status: 400 };
+}
+
+async function api(req, env, url, ctx) {
   const p = url.pathname, m = req.method;
   if (m !== 'GET') { // stop other sites posting with your cookie
     const o = req.headers.get('origin');
     if (req.headers.get('x-niche') !== '1' || (o && o !== url.origin)) return json({ error: 'forbidden' }, 403);
   }
   const body = m === 'GET' || m === 'DELETE' ? {} : await req.json().catch(() => ({}));
+  let mm;
+
+  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || '', imports: { spotify: !!(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET), youtube: !!env.YOUTUBE_API_KEY }, mail: env.RESEND_API_KEY ? 'live' : env.TEST_KEY ? 'test' : 'off' });
+
+  // ---- music (public) ----
+  const am = m === 'GET' && p.match(/^\/api\/m\/art\/([a-z0-9]{20,120})\/(480x480|150x150)$/i);
+  if (am) return artProxy(req, ctx, am[1], am[2], (url.searchParams.get('h') || '').split(',').filter(h => /^[a-z0-9.-]{3,80}$/i.test(h)).slice(0, 5));
+  if (p === '/api/m/search' && m === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 100); if (!q) return json({ tracks: [] });
+    return cached(req, ctx, 300, async () => ({ tracks: normList(await audius('/tracks/search', { query: q, limit: 40 })) }));
+  }
+  if (p === '/api/m/trending' && m === 'GET') {
+    const genre = (url.searchParams.get('genre') || '').slice(0, 40);
+    return cached(req, ctx, 900, async () => ({ tracks: normList(await audius('/tracks/trending', { genre, time: 'week', limit: 40 })) }));
+  }
+  if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
+  if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => ({ tracks: normList(await audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' })) }));
+  if ((mm = p.match(/^\/api\/m\/radio\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') {
+    return cached(req, ctx, 900, async () => {
+      const seed = normTrack(await audius('/tracks/' + mm[1])); if (!seed) return { tracks: [] };
+      const [byArtist, inGenre, byTag] = await Promise.all([
+        seed.aid ? audius(`/users/${seed.aid}/tracks`, { limit: 20, sort: 'plays' }).catch(() => []) : [],
+        audius('/tracks/trending', { genre: seed.g, limit: 50 }).catch(() => []),
+        audius('/tracks/search', { query: seed.tags[0] || seed.m || seed.g, limit: 30 }).catch(() => [])]);
+      return { tracks: mixRadio(seed, [normList(byArtist), normList(inGenre), normList(byTag)]) };
+    });
+  }
+  if (p === '/api/m/recs' && m === 'GET') {
+    const gs = (url.searchParams.get('g') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
+    const as = (url.searchParams.get('a') || '').split(',').filter(x => TRACK_ID.test(x)).slice(0, 3);
+    return cached(req, ctx, 900, async () => {
+      const lists = await Promise.all([...gs.map(g => audius('/tracks/trending', { genre: g, time: 'month', limit: 25 }).catch(() => [])),
+        ...as.map(a => audius(`/users/${a}/tracks`, { limit: 10, sort: 'plays' }).catch(() => []))]);
+      const norm = lists.map(normList), out = [], seen = new Set();
+      for (let i = 0; out.length < 60 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
+      return { tracks: out };
+    });
+  }
+  if ((mm = p.match(/^\/api\/share\/([a-z0-9]{10})$/)) && m === 'GET') {
+    const row = await env.DB.prepare('SELECT blob, t FROM shared WHERE id=?').bind(mm[1]).first();
+    return row ? json({ playlist: JSON.parse(row.blob), t: row.t }) : json({ error: 'not found' }, 404);
+  }
+  if (p === '/api/test/outbox' && m === 'GET') { // e2e only: needs the TEST_KEY secret
+    const k = req.headers.get('x-test-key') || '';
+    if (!env.TEST_KEY || k.length !== env.TEST_KEY.length || await sha256(k) !== await sha256(env.TEST_KEY)) return json({ error: 'not found' }, 404);
+    const row = await env.DB.prepare('SELECT subject, body, t FROM outbox WHERE to_addr=? ORDER BY id DESC LIMIT 1').bind(normEmail(url.searchParams.get('to'))).first();
+    await env.DB.prepare('DELETE FROM outbox WHERE t<?').bind(Date.now() - DAY).run();
+    return json({ mail: row || null });
+  }
+
+  // ---- email + password auth ----
+  if (p === '/api/auth/signup' && m === 'POST') {
+    const email = normEmail(body.email), name = String(body.name || '').trim().slice(0, 60), bad = passwordProblem(body.password);
+    if (!validEmail(email)) return json({ error: 'Enter a real email address.' }, 400);
+    if (bad) return json({ error: bad }, 400);
+    const eh = await lookup(env, 'email:' + email);
+    if (await env.DB.prepare('SELECT 1 FROM accounts WHERE email_hash=?').bind(eh).first()) return json({ error: 'That email already has an account. Sign in instead.' }, 409);
+    const id = 'usr' + randId(21), now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO users(id, sub_hash, profile, created, last) VALUES(?,?,?,?,?)').bind(id, eh, await seal(env, id, { email, name: name || email.split('@')[0], pic: '' }), now, now),
+      env.DB.prepare('INSERT INTO accounts(user_id, email_hash, pass, verified, fails, lock_until) VALUES(?,?,?,0,0,0)').bind(id, eh, await hashPassword(body.password))]);
+    await mailToken(env, url.origin, id, email, 'verify');
+    return json({ user: await userView(env, id), fresh: true }, 200, await startSession(env, id));
+  }
+  if (p === '/api/auth/login' && m === 'POST') {
+    const email = normEmail(body.email), eh = await lookup(env, 'email:' + email), now = Date.now();
+    const a = validEmail(email) ? await env.DB.prepare('SELECT user_id, pass, fails, lock_until FROM accounts WHERE email_hash=?').bind(eh).first() : null;
+    if (a && a.lock_until > now) return json({ error: 'Too many tries. Wait 15 minutes or reset your password.' }, 429);
+    const ok = await verifyPassword(body.password, a && a.pass);
+    if (!a || !ok) {
+      if (a) { const f = a.fails + 1; await env.DB.prepare('UPDATE accounts SET fails=?, lock_until=? WHERE user_id=?').bind(f >= 5 ? 0 : f, f >= 5 ? now + 15 * 60e3 : 0, a.user_id).run(); }
+      return json({ error: a && !a.pass ? 'This account uses Google. Sign in with Google or reset your password.' : 'Wrong email or password.' }, 401);
+    }
+    await env.DB.batch([env.DB.prepare('UPDATE accounts SET fails=0, lock_until=0 WHERE user_id=?').bind(a.user_id), env.DB.prepare('UPDATE users SET last=? WHERE id=?').bind(now, a.user_id)]);
+    return json({ user: await userView(env, a.user_id), fresh: false }, 200, await startSession(env, a.user_id));
+  }
+  if (p === '/api/auth/forgot' && m === 'POST') { // same answer whether or not the email exists
+    const email = normEmail(body.email);
+    if (validEmail(email)) {
+      const a = await env.DB.prepare('SELECT user_id FROM accounts WHERE email_hash=?').bind(await lookup(env, 'email:' + email)).first();
+      if (a) await mailToken(env, url.origin, a.user_id, email, 'reset');
+    }
+    return json({ ok: true });
+  }
+  if (p === '/api/auth/reset' && m === 'POST') {
+    const bad = passwordProblem(body.password); if (bad) return json({ error: bad }, 400);
+    const id = await useToken(env, body.token, 'reset'); if (!id) return json({ error: 'This link is old or used. Ask for a new one.' }, 400);
+    await env.DB.batch([env.DB.prepare('UPDATE accounts SET pass=?, verified=1, fails=0, lock_until=0 WHERE user_id=?').bind(await hashPassword(body.password), id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(id)]);
+    return json({ user: await userView(env, id) }, 200, await startSession(env, id));
+  }
+  if (p === '/api/auth/verify' && m === 'POST') {
+    const id = await useToken(env, body.token, 'verify'); if (!id) return json({ error: 'This link is old or used. Send a new one from Settings.' }, 400);
+    await env.DB.prepare('UPDATE accounts SET verified=1 WHERE user_id=?').bind(id).run();
+    return json({ ok: true });
+  }
 
   if (p === '/api/auth/google' && m === 'POST') {
-    let g; try { g = await verifyGoogle(env, body.idToken, body.nonce); } catch (e) { console.log('login failed', String(e)); return json({ error: 'login failed' }, 401); }
-    const subH = await lookup(env, 'google:' + g.sub), now = Date.now();
-    let u = await env.DB.prepare('SELECT id FROM users WHERE sub_hash=?').bind(subH).first(), fresh = !u;
-    const id = u ? u.id : 'usr' + randId(21);
-    const prof = await seal(env, id, { email: g.email || '', name: g.name || '', pic: g.picture || '' });
+    let g; try { g = await verifyGoogle(env, body.idToken, body.nonce); } catch (e) { console.log('login failed', String(e)); return json({ error: 'Google sign-in failed.' }, 401); }
+    const subH = await lookup(env, 'google:' + g.sub), now = Date.now(), email = normEmail(g.email);
+    const eh = email && g.email_verified ? await lookup(env, 'email:' + email) : null;
+    let u = await env.DB.prepare('SELECT id FROM users WHERE sub_hash=?').bind(subH).first();
+    if (!u && eh) { const a = await env.DB.prepare('SELECT user_id id FROM accounts WHERE email_hash=?').bind(eh).first(); if (a) u = a; } // same email: same account
+    const fresh = !u, id = u ? u.id : 'usr' + randId(21);
+    const old = u ? await env.DB.prepare('SELECT profile FROM users WHERE id=?').bind(id).first() : null, prev = old ? await open(env, id, old.profile) || {} : {};
+    const prof = await seal(env, id, { email: email || prev.email || '', name: prev.name || g.name || '', pic: g.picture || prev.pic || '' });
     if (fresh) await env.DB.prepare('INSERT INTO users(id, sub_hash, profile, created, last) VALUES(?,?,?,?,?)').bind(id, subH, prof, now, now).run();
     else await env.DB.prepare('UPDATE users SET profile=?, last=? WHERE id=?').bind(prof, now, id).run();
+    if (eh) await env.DB.prepare('INSERT INTO accounts(user_id, email_hash, pass, verified, fails, lock_until) VALUES(?,?,NULL,1,0,0) ON CONFLICT(user_id) DO UPDATE SET verified=1').bind(id, eh).run().catch(() => {});
     if (GUEST.test(body.guest || '') && !USER.test(body.guest)) { // bring guest likes into the account
       await env.DB.batch([env.DB.prepare('UPDATE OR IGNORE likes SET uid=? WHERE uid=?').bind(id, body.guest), env.DB.prepare('DELETE FROM likes WHERE uid=?').bind(body.guest)]);
     }
-    const tok = b64u(crypto.getRandomValues(new Uint8Array(32)));
-    await env.DB.batch([env.DB.prepare('INSERT INTO sessions(token_hash, user_id, created, expires) VALUES(?,?,?,?)').bind(await sha256(tok), id, now, now + 30 * DAY),
-      env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now)]);
-    return json({ user: { id, name: g.name || '', pic: g.picture || '', email: g.email || '' }, fresh }, 200, { 'set-cookie': setCookie(tok, 30 * 86400) });
+    return json({ user: await userView(env, id), fresh }, 200, await startSession(env, id));
   }
 
   const uid = await session(req, env);
@@ -124,12 +324,12 @@ async function api(req, env, url) {
     return json({ ok: true });
   }
 
+  if (!uid && p === '/api/me' && m === 'GET') return json({ user: null }); // signed out is a normal state, not an error
   if (!uid) return json({ error: 'sign in first' }, 401);
   if (p === '/api/me' && m === 'GET') {
-    const [u, d] = await env.DB.batch([env.DB.prepare('SELECT profile, created FROM users WHERE id=?').bind(uid), env.DB.prepare('SELECT blob, v, t FROM userdata WHERE user_id=?').bind(uid)]);
-    const ur = u.results[0]; if (!ur) return json({ error: 'sign in first' }, 401);
-    const dr = d.results[0], prof = await open(env, uid, ur.profile);
-    return json({ user: { id: uid, ...prof, created: ur.created }, data: dr ? await open(env, uid, dr.blob) : null, v: dr ? dr.v : 0, t: dr ? dr.t : 0 });
+    const user = await userView(env, uid); if (!user) return json({ error: 'sign in first' }, 401);
+    const dr = await env.DB.prepare('SELECT blob, v, t FROM userdata WHERE user_id=?').bind(uid).first();
+    return json({ user, data: dr ? await open(env, uid, dr.blob) : null, v: dr ? dr.v : 0, t: dr ? dr.t : 0 });
   }
   if (p === '/api/me/data' && m === 'PUT') {
     const raw = JSON.stringify(body.data || null); if (raw.length > MAX_DATA) return json({ error: 'too big' }, 413);
@@ -138,17 +338,50 @@ async function api(req, env, url) {
     await env.DB.prepare('INSERT OR REPLACE INTO userdata(user_id, blob, v, t) VALUES(?,?,?,?)').bind(uid, await seal(env, uid, body.data), v, t).run();
     return json({ ok: true, v, t });
   }
+  if (p === '/api/auth/resend' && m === 'POST') {
+    const user = await userView(env, uid); if (!user || user.verified) return json({ ok: true });
+    return json({ ok: await mailToken(env, url.origin, uid, user.email, 'verify') });
+  }
+  if (p === '/api/me/name' && m === 'POST') {
+    const name = String(body.name || '').trim().slice(0, 60); if (!name) return json({ error: 'Enter a name.' }, 400);
+    const row = await env.DB.prepare('SELECT profile FROM users WHERE id=?').bind(uid).first(), prof = await open(env, uid, row.profile) || {};
+    await env.DB.prepare('UPDATE users SET profile=? WHERE id=?').bind(await seal(env, uid, { ...prof, name }), uid).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/share' && m === 'POST') { // publish (or update) a read-only copy of a playlist
+    const tracks = (Array.isArray(body.tracks) ? body.tracks : []).slice(0, 500).filter(t => t && TRACK_ID.test(String(t.id)));
+    const pl = { name: String(body.name || 'Playlist').slice(0, 80), desc: String(body.desc || '').slice(0, 300), by: String(body.by || '').slice(0, 60), tracks };
+    const raw = JSON.stringify(pl); if (raw.length > MAX_DATA) return json({ error: 'too big' }, 413);
+    let id = SHARE_ID.test(body.id || '') ? body.id : null;
+    if (id) { const own = await env.DB.prepare('SELECT user_id FROM shared WHERE id=?').bind(id).first(); if (!own || own.user_id !== uid) id = null; }
+    id = id || randId(10);
+    await env.DB.prepare('INSERT OR REPLACE INTO shared(id, user_id, blob, t) VALUES(?,?,?,?)').bind(id, uid, raw, Date.now()).run();
+    return json({ id });
+  }
+  if (p === '/api/import' && m === 'POST') {
+    let res;
+    if (body.kind === 'text') { const items = parseLines(body.text, 40); res = items.length ? { name: 'My imported songs', items } : { error: 'Paste one song per line.', status: 400 }; }
+    else res = await importNames(env, body.kind, body.url);
+    if (res.error) return json({ error: res.error }, res.status);
+    const items = res.items.slice(0, 40), found = [], seen = new Set();
+    const results = await Promise.all(items.map(it => audius('/tracks/search', { query: `${it.a} ${it.t}`.trim().slice(0, 100), limit: 5 }).then(normList).catch(() => [])));
+    results.forEach((list, i) => {
+      const best = list.map(t => [matchScore(items[i], t), t]).sort((a, b) => b[0] - a[0])[0];
+      if (best && best[0] >= 0.6 && !seen.has(best[1].id)) { seen.add(best[1].id); found.push(best[1]); }
+    });
+    return json({ name: res.name, tracks: found, asked: items.length });
+  }
   if (p === '/api/me' && m === 'DELETE') {
-    await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(uid)));
+    await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(uid)));
     return json({ ok: true }, 200, { 'set-cookie': setCookie('', 0) });
   }
   return json({ error: 'not found' }, 404);
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { return await api(req, env, url); } catch (e) { console.log('api error', e && e.stack || e); return json({ error: 'server' }, 500); }
+    try { return await api(req, env, url, ctx); } catch (e) { console.log('api error', e && e.stack || e); return json({ error: 'Something went wrong. Try again.' }, 500); }
   }
 };

@@ -1,0 +1,564 @@
+// Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
+import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue } from './core.js';
+
+const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+const ICONS = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4.3-4.3',
+  library: 'M4 4v16M9 4v16M14 5l5 15', gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm7.4 3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 2h-5l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
+  play: 'M7 4.5v15l13-7.5z', pause: 'M7 4h3.5v16H7zM13.5 4H17v16h-3.5z', prev: 'M6 5v14M19 5 9 12l10 7z', next: 'M18 5v14M5 5l10 7-10 7z',
+  heart: 'M12 20s-7.5-4.6-9.2-9.4C1.6 7 4 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4 20 4 22.4 7 21.2 10.6 19.5 15.4 12 20 12 20z',
+  shuffle: 'M3 6h4l10 12h4M3 18h4l3-3.6M14 9.6 17 6h4M18 3l3 3-3 3M18 15l3 3-3 3', repeat: 'M4 11V9a3 3 0 0 1 3-3h13l-3-3M20 13v2a3 3 0 0 1-3 3H4l3 3',
+  plus: 'M12 5v14M5 12h14', radio: 'M4 9h16v11H4zM8 9l9-5M8 15a2 2 0 1 0 0-.01M14 13h3M14 16h3', down: 'M6 9l6 6 6-6', dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', share: 'M4 12v7h16v-7M12 3v12M7 8l5-5 5 5', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', check: 'M5 12l5 5 9-10', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+  up: 'M6 15l6-6 6 6', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
+};
+const FILLED = new Set(['play', 'pause', 'heart-on']);
+const icon = (n, on) => { const f = FILLED.has(n) || (n === 'heart' && on); return `<svg viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${f ? 0 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n] || ''}"/></svg>`; };
+const paint = (root = document) => $$('i[data-i]', root).forEach(el => { if (el.dataset.p !== el.dataset.i + (el.dataset.on || '')) { el.innerHTML = icon(el.dataset.i, el.dataset.on === '1'); el.dataset.p = el.dataset.i + (el.dataset.on || ''); } });
+const I = (n, on) => `<i data-i="${n}"${on ? ' data-on="1"' : ''}>${icon(n, on)}</i>`;
+
+// ---------- API ----------
+async function api(path, opts = {}) {
+  const init = { method: opts.method || 'GET', headers: { accept: 'application/json' }, credentials: 'same-origin' };
+  if (init.method !== 'GET') { init.headers['x-niche'] = '1'; init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(opts.body || {}); }
+  let r;
+  try { r = await fetch(path, init); } catch { throw Object.assign(new Error('You look offline. Check your connection.'), { status: 0 }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { status: r.status, body: j });
+  return j;
+}
+const tracksCache = new Map();
+async function getTracks(path) {
+  if (tracksCache.has(path)) return tracksCache.get(path);
+  const p = api(path).then(j => j.tracks || []).catch(e => { tracksCache.delete(path); throw e; });
+  tracksCache.set(path, p); return p;
+}
+
+// ---------- state ----------
+const S = { cfg: { google: '', imports: {}, mail: 'off' }, user: null, data: emptyData(), ver: 0, lists: {} };
+const Q = new Queue();
+const audio = $('#audio');
+let saveTimer = 0, saving = false;
+const localKey = () => 'niche:data:' + (S.user ? S.user.id : 'x');
+function save() {
+  S.data.t = Date.now();
+  try { localStorage.setItem(localKey(), JSON.stringify({ data: S.data, ver: S.ver })); } catch { /* full */ }
+  clearTimeout(saveTimer); saveTimer = setTimeout(sync, 700);
+}
+// before sign out: wait for any save in flight, push the last changes, then stop all later saves
+async function flushAndStop() {
+  clearTimeout(saveTimer);
+  while (saving) await new Promise(r => setTimeout(r, 50));
+  await sync().catch(() => {});
+  clearTimeout(saveTimer); S.user = null;
+}
+async function sync(retry = true) {
+  if (!S.user || saving) { if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(sync, 500); } return; }
+  saving = true;
+  try { const r = await api('/api/me/data', { method: 'PUT', body: { data: S.data, base: S.ver } }); S.ver = r.v; localStorage.setItem(localKey(), JSON.stringify({ data: S.data, ver: S.ver })); }
+  catch (e) {
+    if (e.status === 409 && retry) { const me = await api('/api/me'); S.data = mergeData(S.data, me.data); S.ver = me.v; saving = false; return sync(false); }
+    if (e.status === 401) { saving = false; return signedOut(); }
+  } finally { saving = false; }
+}
+const songs = n => n + (n === 1 ? ' song' : ' songs');
+const toast = (msg, ms = 2600) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); };
+
+// ---------- boot ----------
+async function boot() {
+  paint();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+  try { S.cfg = await api('/api/config'); } catch { /* offline: defaults */ }
+  if (/id_token=/.test(location.hash)) await finishGoogle();
+  try { await loadMe(); } catch (e) { if (e.status === 0) loadOffline(); }
+  $('#boot').hidden = true;
+  window.addEventListener('hashchange', route);
+  route();
+}
+async function loadMe() {
+  const me = await api('/api/me').catch(e => { if (e.status === 401) return null; throw e; });
+  if (!me || !me.user) { S.user = null; return; }
+  S.user = me.user;
+  let local = null; try { local = JSON.parse(localStorage.getItem(localKey()) || 'null'); } catch { /* bad json */ }
+  S.data = fixData(me.data);
+  if (local && local.data && (local.data.t || 0) > (S.data.t || 0)) { S.data = mergeData(local.data, me.data); S.ver = me.v; save(); } else S.ver = me.v;
+}
+function loadOffline() {
+  const last = localStorage.getItem('niche:lastuser'); if (!last) return;
+  try { S.user = JSON.parse(last); const l = JSON.parse(localStorage.getItem(localKey()) || 'null'); if (l) { S.data = fixData(l.data); S.ver = l.ver; } toast('Offline. Showing your saved library.'); } catch { S.user = null; }
+}
+function signedIn(user, fresh) {
+  S.user = user; localStorage.setItem('niche:lastuser', JSON.stringify(user));
+  return loadMe().then(() => { const next = sessionStorage.getItem('niche:next'); sessionStorage.removeItem('niche:next'); location.hash = next || (fresh || !S.data.onboarded ? '#/welcome' : '#/home'); route(); });
+}
+function signedOut() {
+  audio.pause(); audio.removeAttribute('src'); Q.set([]); S.user = null; S.data = emptyData(); S.ver = 0;
+  localStorage.removeItem('niche:lastuser'); $('#mini').hidden = true; $('#shell').classList.remove('playing'); closeNp();
+  location.hash = '#/signin'; route();
+}
+
+// ---------- router ----------
+const show = which => { for (const id of ['auth', 'onboard', 'shell']) $('#' + id).hidden = id !== which; };
+function route() {
+  const h = location.hash.replace(/^#\/?/, ''), [name, arg] = [h.split('/')[0], decodeURIComponent(h.split('/').slice(1).join('/'))];
+  closeSheet();
+  if (name === 'verify') return doVerify(arg);
+  if (name === 'reset') return authView('reset', arg);
+  if (!S.user) {
+    if (!['signin', 'signup', 'forgot', ''].includes(name)) sessionStorage.setItem('niche:next', location.hash);
+    return authView(name === 'signup' ? 'signup' : name === 'forgot' ? 'forgot' : 'signin');
+  }
+  if (name === 'welcome' || (!S.data.onboarded && !['p', 'settings'].includes(name))) return onboard();
+  show('shell'); closeNp();
+  $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist'].includes(name) ? 'library' : name || 'home')));
+  const main = $('#main'); main.scrollTop = 0;
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio };
+  (views[name] || viewHome)(main, arg);
+  renderSidePl();
+  paint();
+}
+
+// ---------- auth ----------
+function authView(mode, token) {
+  show('auth');
+  const body = $('#auth-body'), g = S.cfg.google;
+  const gBtn = g ? `<div class="or">or</div><button class="btn ghost wide gbtn" id="g-btn" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</button>` : '';
+  if (mode === 'forgot') {
+    body.innerHTML = `<h1>Reset password</h1><p class="sub">We'll email you a link to set a new password.</p>
+      <form id="f"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label><div class="err" id="ferr"></div>
+      <button class="btn wide">Send reset link</button></form><p class="muted" style="margin-top:16px"><a class="link" href="#/signin">Back to sign in</a></p>`;
+    $('#f').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+      try { await api('/api/auth/forgot', { method: 'POST', body: { email: e.target.email.value } }); body.innerHTML = `<h1>Check your email</h1><p class="sub">If an account uses that email, a reset link is on its way. It works for 1 hour.</p><a class="btn wide" href="#/signin">Back to sign in</a>`; }
+      catch (er) { $('#ferr').textContent = er.message; b.disabled = false; } };
+    return;
+  }
+  if (mode === 'reset') {
+    body.innerHTML = `<h1>New password</h1><p class="sub">Pick a new password for your account.</p>
+      <form id="f"><label class="field"><span>New password</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label><div class="err" id="ferr"></div>
+      <button class="btn wide">Save and sign in</button></form>`;
+    $('#f').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+      try { const r = await api('/api/auth/reset', { method: 'POST', body: { token, password: e.target.password.value } }); toast('Password saved.'); location.hash = ''; await signedIn(r.user, false); }
+      catch (er) { $('#ferr').textContent = er.message; b.disabled = false; } };
+    return;
+  }
+  const up = mode === 'signup';
+  body.innerHTML = `<div class="tabs" role="tablist"><button role="tab" aria-selected="${!up}" data-go="signin">Sign in</button><button role="tab" aria-selected="${up}" data-go="signup">Create account</button></div>
+    <form id="f" novalidate>${up ? '<label class="field"><span>Your name</span><input name="name" autocomplete="name" maxlength="60"></label>' : ''}
+    <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
+    <label class="field"><span>Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
+    ${up ? '<p class="muted" style="font-size:13px;margin:-4px 0 8px">8+ characters with letters and numbers.</p>' : '<p style="margin:-4px 0 8px;text-align:right"><a class="link" href="#/forgot" style="font-size:13px">Forgot password?</a></p>'}
+    <div class="err" id="ferr"></div><button class="btn wide" id="auth-go">${up ? 'Create account' : 'Sign in'}</button></form>${gBtn}
+    ${up ? '<p class="muted" style="font-size:12px;margin:14px 0 0">By signing up you agree to the <a class="link" href="/terms.html">Terms</a> and <a class="link" href="/privacy.html">Privacy Policy</a>.</p>' : ''}`;
+  $$('[data-go]', body).forEach(b => b.onclick = () => { location.hash = '#/' + b.dataset.go; });
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, b = $('#auth-go'), err = $('#ferr'); err.textContent = '';
+    if (!f.email.value.includes('@')) { err.textContent = 'Enter a real email address.'; return; }
+    if (f.password.value.length < 8) { err.textContent = 'Use at least 8 characters.'; return; }
+    b.disabled = true;
+    try {
+      const r = await api(up ? '/api/auth/signup' : '/api/auth/login', { method: 'POST', body: { email: f.email.value, password: f.password.value, name: up ? f.name.value : undefined } });
+      if (up && S.cfg.mail !== 'off') toast('Check your email to confirm your account.', 4000);
+      await signedIn(r.user, r.fresh);
+    } catch (er) { err.textContent = er.message; b.disabled = false; }
+  };
+  const gb = $('#g-btn'); if (gb) gb.onclick = startGoogle;
+}
+function startGoogle() {
+  const nonce = newId() + newId(), state = newId();
+  sessionStorage.setItem('niche:g', JSON.stringify({ nonce, state }));
+  const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  Object.entries({ client_id: S.cfg.google, redirect_uri: location.origin + '/app/', response_type: 'id_token', scope: 'openid email profile', nonce, state, prompt: 'select_account' }).forEach(([k, v]) => u.searchParams.set(k, v));
+  location.href = u;
+}
+async function finishGoogle() {
+  const q = new URLSearchParams(location.hash.slice(1)), saved = JSON.parse(sessionStorage.getItem('niche:g') || '{}');
+  history.replaceState(null, '', '/app/'); sessionStorage.removeItem('niche:g');
+  if (!saved.state || q.get('state') !== saved.state) { toast('Google sign-in failed. Try again.'); return; }
+  try { const r = await api('/api/auth/google', { method: 'POST', body: { idToken: q.get('id_token'), nonce: saved.nonce } }); S.user = r.user; localStorage.setItem('niche:lastuser', JSON.stringify(r.user)); if (r.fresh) location.hash = '#/welcome'; }
+  catch (e) { toast(e.message); }
+}
+async function doVerify(tok) {
+  try { await api('/api/auth/verify', { method: 'POST', body: { token: tok } }); if (S.user) S.user.verified = true; toast('Email confirmed. Thanks!'); }
+  catch (e) { toast(e.message, 4000); }
+  location.hash = S.user ? '#/home' : '#/signin';
+}
+
+// ---------- onboarding ----------
+function onboard(step = 'start', ctx = {}) {
+  show('onboard'); const el = $('#onboard');
+  const name = esc((S.user.name || '').split(' ')[0]);
+  const finish = async (extra = {}) => { Object.assign(S.data, extra, { onboarded: true }); save(); await sync(); location.hash = '#/home'; };
+  if (step === 'start') {
+    el.innerHTML = `<div class="ob-wrap"><div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
+      <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Bring a playlist you already love, or tell us what you're into.</p>
+      <div class="ob-choices"><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">From Spotify, YouTube, or a list of songs.</span></button>
+      <button class="ob-choice" id="ob-genres">${I('spark')}<b>Pick genres and songs</b><span class="muted">Choose a few styles, then tap songs you like.</span></button></div>
+      <p><button class="link" id="ob-skip">Skip for now</button></p></div>`;
+    $('#ob-import').onclick = () => onboard('import'); $('#ob-genres').onclick = () => onboard('genres');
+    $('#ob-skip').onclick = () => finish();
+  } else if (step === 'genres') {
+    const sel = new Set(S.data.genres);
+    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>What do you listen to?</h1><p class="muted">Pick at least one.</p>
+      <div class="genres">${GENRES.map(g => `<button class="chip" aria-pressed="${sel.has(g)}" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div></div>
+      <div class="ob-bar"><button class="btn" id="ob-next" ${sel.size ? '' : 'disabled'}>Next</button></div>`;
+    $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => onboard();
+    $$('[data-g]', el).forEach(b => b.onclick = () => { const g = b.dataset.g; sel.has(g) ? sel.delete(g) : sel.add(g); b.setAttribute('aria-pressed', sel.has(g)); $('#ob-next').disabled = !sel.size; });
+    $('#ob-next').onclick = () => onboard('songs', { genres: [...sel] });
+  } else if (step === 'songs') {
+    const picked = new Map();
+    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Tap songs you like</h1><p class="muted">Pick 3 or more. Tap the art to hear a bit.</p><div class="pick-grid" id="pg"><div class="spin"></div></div></div>
+      <div class="ob-bar"><button class="btn" id="ob-done" disabled>Pick 3 more</button></div>`;
+    $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => onboard('genres');
+    const upd = () => { const n = picked.size, b = $('#ob-done'); b.disabled = n < 3; b.textContent = n < 3 ? `Pick ${3 - n} more` : `Done (${n})`; };
+    getTracks('/api/m/recs?g=' + encodeURIComponent(ctx.genres.join(','))).then(ts => {
+      $('#pg').innerHTML = ts.slice(0, 36).map((t, i) => `<button class="pick" aria-pressed="false" data-k="${i}"><img src="${esc(t.art)}" alt="" loading="lazy"><span class="tick">${I('check')}</span><b>${esc(t.t)}</b><small>${esc(t.a)}</small></button>`).join('') || '<p class="empty">No songs found. Go back and try other genres.</p>';
+      $$('.pick', el).forEach(b => b.onclick = () => { const t = ts[b.dataset.k]; picked.has(t.id) ? picked.delete(t.id) : picked.set(t.id, t); b.setAttribute('aria-pressed', picked.has(t.id)); upd(); });
+    }).catch(e => { $('#pg').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+    $('#ob-done').onclick = () => { const ts = [...picked.values()]; ts.reverse().forEach(t => toggleLike(S.data, t)); ts.forEach(t => api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: 1 } }).catch(() => {})); finish({ genres: ctx.genres }); };
+  } else if (step === 'import') {
+    const im = S.cfg.imports || {}, kind = ctx.kind || (im.spotify ? 'spotify' : im.youtube ? 'youtube' : 'text');
+    const tab = (k, label) => `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>`;
+    const off = k => !im[k] ? `<p class="banner"><span>${k === 'spotify' ? 'Spotify' : 'YouTube'} import isn't switched on yet. Paste your song list instead.</span></p>` : '';
+    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Import a playlist</h1>
+      <p class="muted">We find each song on Niche. Niche plays independent artists, so some big-label songs may be missing.</p>
+      <div class="genres">${tab('spotify', 'Spotify')}${tab('youtube', 'YouTube')}${tab('text', 'Paste a list')}</div>
+      <form id="f" style="max-width:560px">${kind === 'text' ? `<label class="field"><span>One song per line: Artist - Title</span><textarea name="text" required placeholder="Artist - Song title"></textarea></label>`
+        : `${off(kind)}<label class="field"><span>${kind === 'spotify' ? 'Spotify' : 'YouTube'} playlist link</span><input name="url" type="url" required ${im[kind] ? '' : 'disabled'} placeholder="https://"></label>`}
+      <div class="err" id="ferr"></div><button class="btn" id="imp-go" ${kind !== 'text' && !im[kind] ? 'disabled' : ''}>Import</button></form><div id="imp-res"></div></div>`;
+    $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => onboard();
+    $$('[data-k]', el).forEach(b => b.onclick = () => onboard('import', { kind: b.dataset.k }));
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); const b = $('#imp-go'); b.disabled = true; b.textContent = 'Finding songs...'; $('#ferr').textContent = '';
+      try {
+        const r = await api('/api/import', { method: 'POST', body: kind === 'text' ? { kind, text: e.target.text.value } : { kind, url: e.target.url.value } });
+        if (!r.tracks.length) throw new Error(`We couldn't find those ${r.asked} songs on Niche. Try genres instead.`);
+        $('#imp-res').innerHTML = `<div class="row" style="margin-top:22px"><h2>Found ${r.tracks.length} of ${r.asked} songs</h2><div class="tracks">${r.tracks.map((t, i) => trRow(t, i, { noMenu: true })).join('')}</div></div>
+          <div class="ob-bar"><button class="btn" id="imp-save">Save playlist and continue</button></div>`;
+        $('#imp-save').onclick = () => { const now = Date.now(); S.data.playlists.push({ id: newId(), name: r.name || 'Imported', desc: 'Imported playlist', tracks: r.tracks.map(slim), created: now, t: now }); finish({ genres: topGenres(r.tracks) }); };
+        b.textContent = 'Import again'; b.disabled = false;
+      } catch (er) { $('#ferr').textContent = er.message; b.textContent = 'Import'; b.disabled = false; }
+    };
+  }
+  paint(el);
+}
+
+// ---------- rendering helpers ----------
+const art = (t, cls = '') => t && t.art ? `<img class="${cls}" src="${esc(t.art)}" alt="" loading="lazy">` : `<div class="ph ${cls}">${I('music')}</div>`;
+function trRow(t, i, o = {}) {
+  const cur = Q.cur() && Q.cur().id === t.id;
+  return `<div class="tr${cur ? ' cur' : ''}" data-i="${i}" role="button" tabindex="0" aria-label="Play ${esc(t.t)} by ${esc(t.a)}"><span class="n">${i + 1}</span>${art(t)}<span class="tt"><b>${esc(t.t)}</b><small>${esc(t.a)}</small></span>
+    <button class="ib like" data-like="${i}" aria-label="${isLiked(S.data, t.id) ? 'Unlike' : 'Like'}">${I('heart', isLiked(S.data, t.id))}</button><span class="d">${fmt(t.d)}</span>${o.noMenu ? '' : `<button class="ib" data-menu="${i}" aria-label="More options">${I('dots')}</button>`}</div>`;
+}
+function bindTracks(root, list, ctx, extra) {
+  S.lists[ctx] = list;
+  $$('.tr', root).forEach(row => {
+    const i = Number(row.dataset.i); row._t = list[i];
+    const go = e => { if (e.target.closest('button')) return; playList(list, i, ctx); };
+    row.onclick = go; row.onkeydown = e => { if (e.key === 'Enter') go(e); };
+  });
+  $$('[data-like]', root).forEach(b => b.onclick = () => { like(list[b.dataset.like]); });
+  $$('[data-menu]', root).forEach(b => b.onclick = () => trackMenu(list[b.dataset.menu], extra ? extra(Number(b.dataset.menu)) : []));
+}
+function cardRow(title, tracks, ctx, more) {
+  if (!tracks.length) return '';
+  return `<section class="row"><h2>${esc(title)}${more ? `<a href="${more}">Show all</a>` : ''}</h2><div class="cards" data-ctx="${esc(ctx)}">${tracks.slice(0, 20).map((t, i) => `<button class="card" data-i="${i}" aria-label="Play ${esc(t.t)}">${art(t)}<b>${esc(t.t)}</b><small>${esc(t.a)}</small><span class="fab">${I('play')}</span></button>`).join('')}</div></section>`;
+}
+function bindCards(root) { $$('.cards[data-ctx]', root).forEach(c => { const ctx = c.dataset.ctx; $$('.card', c).forEach(b => b.onclick = () => playList(S.lists[ctx], Number(b.dataset.i), ctx)); }); }
+const loading = n => `<div class="cards">${'<div class="card"><div class="skel" style="aspect-ratio:1"></div><div class="skel" style="height:14px;margin-top:10px"></div></div>'.repeat(n)}</div>`;
+
+// ---------- views ----------
+function verifyBanner() {
+  if (!S.user || S.user.verified) return '';
+  return `<div class="banner" id="vb"><span>Confirm your email (${esc(S.user.email)}) to keep your account safe.</span><button class="chip" id="vb-resend">Resend email</button></div>`;
+}
+function bindVerify(main) { const b = $('#vb-resend', main); if (b) b.onclick = async () => { b.disabled = true; try { const r = await api('/api/auth/resend', { method: 'POST' }); toast(r.ok ? 'Sent. Check your inbox.' : 'Email sending is not set up yet.'); } catch (e) { toast(e.message); } }; }
+
+function viewHome(main) {
+  const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const g = S.data.genres.length ? S.data.genres : topGenres([...S.data.likes, ...S.data.recent]);
+  const artists = [...new Set(S.data.likes.map(t => t.aid).filter(Boolean))].slice(0, 3);
+  main.innerHTML = `<div class="view-h"><h1>${greet}</h1></div>${verifyBanner()}<div id="h-pl"></div>
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-recent"></div><div id="h-because"></div><div id="h-genres"></div><div id="h-trend"></div>`;
+  bindVerify(main);
+  const put = (id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
+  if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
+  if (S.data.recent.length) { S.lists.recent = S.data.recent; put('h-recent', cardRow('Recently played', S.data.recent, 'recent', '#/recent')); }
+  const liked = new Set(S.data.likes.map(t => t.id));
+  getTracks(`/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}`).then(ts => { const l = ts.filter(t => !liked.has(t.id)); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));
+  const seed = S.data.likes[0];
+  if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
+  Promise.all(g.slice(0, 2).map(x => getTracks('/api/m/trending?genre=' + encodeURIComponent(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
+    put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
+  });
+  getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending on Niche', ts, 'trend', '#/genre/')); }).catch(() => {});
+}
+
+let searchT = 0;
+function viewSearch(main) {
+  const q0 = sessionStorage.getItem('niche:q') || '';
+  main.innerHTML = `<div class="view-h"><h1>Search</h1></div><form class="search-box" role="search" id="sf">${I('search')}<input id="q" type="search" placeholder="Songs, artists, moods" autocomplete="off" value="${esc(q0)}" aria-label="Search"></form><div id="sr"></div>`;
+  const sr = $('#sr', main), inp = $('#q', main);
+  const genresGrid = () => `<section class="row"><h2>Browse genres</h2><div class="grid-g">${GENRES.map(g => `<a class="gtile" href="#/genre/${encodeURIComponent(g)}" style="background:linear-gradient(135deg,hsl(${hue(g)} 70% 45%),hsl(${(hue(g) + 40) % 360} 70% 30%))">${esc(g)}</a>`).join('')}</div></section>`;
+  const run = async () => {
+    const q = inp.value.trim(); sessionStorage.setItem('niche:q', q);
+    if (!q) { sr.innerHTML = genresGrid(); return; }
+    sr.innerHTML = '<div class="spin"></div>';
+    try {
+      const ts = await getTracks('/api/m/search?q=' + encodeURIComponent(q)); if (inp.value.trim() !== q) return;
+      sr.innerHTML = ts.length ? `<section class="row"><h2>Songs</h2><div class="tracks">${ts.map((t, i) => trRow(t, i)).join('')}</div></section>` : `<p class="empty">No songs found for "${esc(q)}".</p>`;
+      bindTracks(sr, ts, 'search'); paint(sr);
+    } catch (e) { sr.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  };
+  inp.oninput = () => { clearTimeout(searchT); searchT = setTimeout(run, 280); };
+  $('#sf', main).onsubmit = e => { e.preventDefault(); clearTimeout(searchT); run(); inp.blur(); };
+  run(); if (matchMedia('(pointer:fine)').matches) inp.focus();
+}
+
+function listView(main, { title, sub, tracks, ctx, cover, actions = '', extra, empty }) {
+  main.innerHTML = `<div class="hero">${cover || art(tracks[0], 'cover')}<div><small class="muted">${esc(sub || '')}</small><h1>${esc(title)}</h1><span class="muted">${songs(tracks.length)}${tracks.length ? ', ' + fmt(tracks.reduce((s, t) => s + (t.d || 0), 0)) : ''}</span>
+    <div class="actions">${tracks.length ? `<button class="btn" id="l-play">${I('play')}Play</button><button class="ib" id="l-shuf" aria-label="Shuffle play">${I('shuffle')}</button>` : ''}${actions}</div></div></div>
+    <div class="tracks" id="lt">${tracks.map((t, i) => trRow(t, i)).join('') || `<p class="empty">${esc(empty || 'Nothing here yet.')}</p>`}</div>`;
+  bindTracks(main, tracks, ctx, extra);
+  const p = $('#l-play', main); if (p) p.onclick = () => { Q.setShuffle(false); syncNp(); playList(tracks, 0, ctx); };
+  const s = $('#l-shuf', main); if (s) s.onclick = () => { Q.shuffle = true; playList(tracks, Math.floor(Math.random() * tracks.length), ctx); };
+}
+function viewLiked(main) { listView(main, { title: 'Liked songs', sub: 'Playlist', tracks: S.data.likes, ctx: 'liked', cover: `<div class="ph cover">${I('heart', true)}</div>`, empty: 'Tap the heart on any song to save it here.' }); }
+function viewRecent(main) { listView(main, { title: 'Recently played', sub: 'History', tracks: S.data.recent, ctx: 'recent', cover: `<div class="ph cover">${I('clock')}</div>` }); }
+function viewGenre(main, g) {
+  main.innerHTML = '<div class="spin"></div>';
+  getTracks('/api/m/trending?genre=' + encodeURIComponent(g || '')).then(ts => listView(main, { title: g || 'Trending', sub: 'Trending this week', tracks: ts, ctx: 'genre:' + g, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(g || 'x')} 70% 45%),hsl(${(hue(g || 'x') + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
+    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+}
+function viewArtist(main, aid) {
+  main.innerHTML = '<div class="spin"></div>';
+  getTracks('/api/m/artist/' + encodeURIComponent(aid)).then(ts => listView(main, { title: ts[0] ? ts[0].a : 'Artist', sub: 'Artist', tracks: ts, ctx: 'artist:' + aid }))
+    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+}
+function viewRadio(main, id) {
+  main.innerHTML = '<div class="spin"></div>';
+  getTracks('/api/m/radio/' + encodeURIComponent(id)).then(ts => listView(main, { title: (ts[0] ? ts[0].t : 'Song') + ' Radio', sub: 'Radio', tracks: ts, ctx: 'radio:' + id, cover: `<div class="ph cover">${I('radio')}</div>` }))
+    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+}
+function viewLibrary(main) {
+  const pl = S.data.playlists;
+  main.innerHTML = `<div class="view-h"><h1>Your library</h1><button class="btn" id="new-pl">${I('plus')}New playlist</button></div>
+    <div class="lib-list"><a class="lib-item" href="#/liked"><div class="ph">${I('heart', true)}</div><span><b>Liked songs</b><small>${songs(S.data.likes.length)}</small></span></a>
+    <a class="lib-item" href="#/recent"><div class="ph" style="background:linear-gradient(135deg,#3d8bff,#7a2bff)!important">${I('clock')}</div><span><b>Recently played</b><small>${songs(S.data.recent.length)}</small></span></a>
+    ${pl.map(p => `<a class="lib-item" href="#/playlist/${p.id}">${art(p.tracks[0])}<span><b>${esc(p.name)}</b><small>Playlist · ${songs(p.tracks.length)}</small></span></a>`).join('')}</div>`;
+  $('#new-pl', main).onclick = () => editPlaylist(null);
+}
+const plById = id => S.data.playlists.find(p => p.id === id);
+function viewPlaylist(main, id) {
+  const p = plById(id); if (!p) { main.innerHTML = '<p class="empty">This playlist is gone. <a class="link" href="#/library">Back to library</a></p>'; return; }
+  listView(main, { title: p.name, sub: p.desc || 'Playlist', tracks: p.tracks, ctx: 'pl:' + id, empty: 'Add songs with the ⋯ menu or "Add to playlist" in the player.',
+    actions: `<button class="ib" id="pl-share" aria-label="Share playlist">${I('share')}</button><button class="ib" id="pl-edit" aria-label="Edit playlist">${I('edit')}</button><button class="ib" id="pl-del" aria-label="Delete playlist">${I('trash')}</button>`,
+    extra: i => [
+      ['up', 'Move up', () => { moveItem(p.tracks, i, i - 1); p.t = Date.now(); save(); route(); }],
+      ['down', 'Move down', () => { moveItem(p.tracks, i, i + 1); p.t = Date.now(); save(); route(); }],
+      ['trash', 'Remove from this playlist', () => { p.tracks.splice(i, 1); p.t = Date.now(); save(); toast('Removed'); route(); }]] });
+  $('#pl-edit', main).onclick = () => editPlaylist(p);
+  $('#pl-del', main).onclick = () => confirmSheet(`Delete "${p.name}"?`, 'Delete', () => { S.data.playlists = S.data.playlists.filter(x => x.id !== p.id); S.data.deleted = { ...(S.data.deleted || {}), [p.id]: Date.now() }; save(); toast('Playlist deleted'); location.hash = '#/library'; });
+  $('#pl-share', main).onclick = () => sharePlaylist(p);
+}
+async function sharePlaylist(p) {
+  try {
+    const r = await api('/api/share', { method: 'POST', body: { id: p.shareId, name: p.name, desc: p.desc, by: S.user.name, tracks: p.tracks } });
+    if (p.shareId !== r.id) { p.shareId = r.id; save(); }
+    const link = `${location.origin}/app/#/p/${r.id}`;
+    openSheet(`<h3>Share "${esc(p.name)}"</h3><p class="muted">Anyone with this link can listen. It updates when you share again.</p><label class="field"><input id="share-link" readonly value="${esc(link)}"></label>
+      <div class="sheet-actions"><button class="btn ghost" data-close>Close</button><button class="btn" id="share-copy">${navigator.share ? 'Share' : 'Copy link'}</button></div>`);
+    $('#share-link').select();
+    $('#share-copy').onclick = async () => { try { if (navigator.share) await navigator.share({ title: p.name, url: link }); else { await navigator.clipboard.writeText(link); toast('Link copied'); } } catch { /* dismissed */ } };
+  } catch (e) { toast(e.message); }
+}
+function viewShared(main, id) {
+  main.innerHTML = '<div class="spin"></div>';
+  api('/api/share/' + encodeURIComponent(id)).then(({ playlist: p }) => {
+    listView(main, { title: p.name, sub: `Shared playlist${p.by ? ' by ' + p.by : ''}`, tracks: p.tracks, ctx: 'share:' + id, actions: `<button class="btn ghost" id="sh-save">${I('plus')}Save to library</button>` });
+    $('#sh-save', main).onclick = () => { const now = Date.now(), nid = newId(); S.data.playlists.push({ id: nid, name: p.name, desc: p.desc || '', tracks: p.tracks.map(slim), created: now, t: now }); save(); toast('Saved to your library'); location.hash = '#/playlist/' + nid; };
+    paint(main);
+  }).catch(e => { main.innerHTML = `<p class="empty">${e.status === 404 ? 'This shared playlist was not found.' : esc(e.message)}</p>`; });
+}
+function viewSettings(main) {
+  const u = S.user, th = localStorage.getItem('niche:theme') || 'system';
+  main.innerHTML = `<div class="view-h"><h1>Settings</h1></div>
+    <section class="set-sec"><h2>Account</h2>
+      <div class="set-row"><span><b id="set-name">${esc(u.name)}</b><br><small class="muted">${esc(u.email)}</small></span><button class="chip" id="set-rename">${I('edit')}Change name</button></div>
+      <div class="set-row"><span>Email ${u.verified ? '<span class="ok">confirmed</span>' : '<span class="muted">not confirmed</span>'}</span>${u.verified ? '' : '<button class="chip" id="vb-resend">Resend email</button>'}</div>
+      ${u.hasPassword ? '' : '<div class="set-row"><span class="muted">You sign in with Google. To add a password, use "Forgot password" on the sign-in screen.</span></div>'}
+    </section>
+    <section class="set-sec"><h2>Look</h2><div class="set-row"><span>Theme</span><div class="seg" role="group" aria-label="Theme">${['system', 'dark', 'light'].map(x => `<button data-th="${x}" aria-pressed="${th === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div></div></section>
+    <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" href="#/welcome">Redo setup</a></div></section>
+    <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API. Lyrics show only from licensed sources; none is connected yet.</p>
+      <p style="margin:12px 0 0"><a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
+    <section class="set-sec"><div class="set-row"><button class="btn ghost" id="signout">Sign out</button><button class="link" id="del-acct" style="color:#ff5a5a">Delete account</button></div></section>`;
+  bindVerify(main);
+  $$('[data-th]', main).forEach(b => b.onclick = () => { setTheme(b.dataset.th); $$('[data-th]', main).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $('#set-rename', main).onclick = () => openSheet(`<h3>Your name</h3><form id="rn"><label class="field"><input name="n" maxlength="60" value="${esc(u.name)}" required></label><div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, () => {
+    $('#rn').onsubmit = async e => { e.preventDefault(); try { await api('/api/me/name', { method: 'POST', body: { name: e.target.n.value } }); u.name = e.target.n.value.trim(); closeSheet(); route(); } catch (er) { toast(er.message); } };
+  });
+  $('#signout', main).onclick = async () => { await flushAndStop(); await api('/api/auth/logout', { method: 'POST' }).catch(() => {}); signedOut(); };
+  $('#del-acct', main).onclick = () => confirmSheet('Delete your account and all your playlists? This cannot be undone.', 'Delete forever', async () => { await api('/api/me', { method: 'DELETE' }); localStorage.removeItem(localKey()); signedOut(); toast('Account deleted'); });
+}
+function setTheme(t) { localStorage.setItem('niche:theme', t); document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t; }
+function renderSidePl() { $('#side-pl').innerHTML = S.data.playlists.map(p => `<a href="#/playlist/${p.id}">${I('list')}<span>${esc(p.name)}</span></a>`).join(''); }
+
+// ---------- sheets ----------
+function openSheet(html, after) {
+  const s = $('#sheet'), c = $('.sheet-card', s); c.innerHTML = html; s.hidden = false; paint(c);
+  s.onclick = e => { if (e.target === s || e.target.closest('[data-close]')) closeSheet(); };
+  if (after) after(c);
+  const f = c.querySelector('input:not([readonly]),button.btn,button.opt'); if (f) f.focus();
+}
+function closeSheet() { $('#sheet').hidden = true; }
+function confirmSheet(msg, yes, fn) {
+  openSheet(`<h3>${esc(msg)}</h3><div class="sheet-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="cf-yes" style="background:#ff5a5a">${esc(yes)}</button></div>`);
+  $('#cf-yes').onclick = async () => { closeSheet(); try { await fn(); } catch (e) { toast(e.message); } };
+}
+function editPlaylist(p, addTrack) {
+  openSheet(`<h3>${p ? 'Edit playlist' : 'New playlist'}</h3><form id="pe"><label class="field"><span>Name</span><input name="name" maxlength="80" required value="${esc(p ? p.name : `My playlist #${S.data.playlists.length + 1}`)}"></label>
+    <label class="field"><span>Description</span><input name="desc" maxlength="300" value="${esc(p ? p.desc || '' : '')}" placeholder="Optional"></label>
+    <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="pe-save">${p ? 'Save' : 'Create'}</button></div></form>`);
+  $('#pe').onsubmit = e => {
+    e.preventDefault(); const f = e.target, now = Date.now();
+    if (p) { p.name = f.name.value.trim() || p.name; p.desc = f.desc.value.trim(); p.t = now; save(); closeSheet(); route(); return; }
+    const np = { id: newId(), name: f.name.value.trim() || 'My playlist', desc: f.desc.value.trim(), tracks: [], created: now, t: now };
+    if (addTrack) addToPlaylist(np, addTrack);
+    S.data.playlists.push(np); save(); closeSheet();
+    toast(addTrack ? `Added to ${np.name}` : 'Playlist created');
+    if (!addTrack) location.hash = '#/playlist/' + np.id; else renderSidePl();
+  };
+}
+function addToPlaylistSheet(t) {
+  openSheet(`<h3>Add to playlist</h3><button class="opt" id="atp-new">${I('plus')}New playlist</button>${S.data.playlists.map(p => `<button class="opt" data-pl="${p.id}">${I('list')}${esc(p.name)}<small class="muted" style="margin-left:auto">${p.tracks.length}</small></button>`).join('')}`);
+  $('#atp-new').onclick = () => editPlaylist(null, t);
+  $$('[data-pl]', $('#sheet')).forEach(b => b.onclick = () => { const p = plById(b.dataset.pl); closeSheet(); toast(addToPlaylist(p, t) ? `Added to ${p.name}` : `Already in ${p.name}`); save(); });
+}
+function trackMenu(t, extra = []) {
+  const liked = isLiked(S.data, t.id);
+  const opts = [['play', 'Play next', () => { Q.playNext(t); if (!Q.cur() || audio.src === '') startCur(); toast('Plays next'); renderSide(); }],
+    ['list', 'Add to queue', () => { Q.enqueue(t); if (!audio.src) startCur(); toast('Added to queue'); renderSide(); }],
+    ['heart', liked ? 'Remove from Liked' : 'Like', () => like(t)],
+    ['plus', 'Add to playlist', () => addToPlaylistSheet(t)],
+    ['radio', 'Go to song radio', () => { location.hash = '#/radio/' + t.id; }],
+    ['user', 'Go to artist', () => { location.hash = '#/artist/' + t.aid; }], ...extra];
+  openSheet(`<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${art(t)}<span><b>${esc(t.t)}</b><br><small class="muted">${esc(t.a)}</small></span></div>${opts.map((o, i) => `<button class="opt" data-o="${i}">${I(o[0], o[0] === 'heart' && liked)}${esc(o[1])}</button>`).join('')}`);
+  $('.sheet-card img, .sheet-card .ph').style.cssText = 'width:52px;height:52px;border-radius:8px;object-fit:cover';
+  $$('[data-o]', $('#sheet')).forEach(b => b.onclick = () => { const o = opts[b.dataset.o]; if (o[1] !== 'Add to playlist') closeSheet(); o[2](); });
+}
+
+// ---------- player ----------
+function like(t) {
+  if (!t) return;
+  const on = toggleLike(S.data, t); save();
+  api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: on ? 1 : -1 } }).catch(() => {});
+  toast(on ? 'Added to Liked songs' : 'Removed from Liked songs');
+  refreshLikes();
+}
+function refreshLikes() {
+  $$('.tr').forEach(row => { const b = row.querySelector('[data-like]'); if (!b || !row._t) return; const on = isLiked(S.data, row._t.id); b.innerHTML = I('heart', on); b.setAttribute('aria-label', on ? 'Unlike' : 'Like'); });
+  syncNp();
+}
+function playList(list, i, ctx) {
+  if (!list || !list[i]) return;
+  Q.set(list, i, ctx); startCur();
+}
+const STREAM = id => `https://api.audius.co/v1/tracks/${encodeURIComponent(id)}/stream?app_name=niche`;
+let failCount = 0;
+function startCur() {
+  const t = Q.cur(); if (!t) return;
+  audio.src = STREAM(t.id); audio.currentTime = 0;
+  audio.play().catch(() => {});
+  pushRecent(S.data, t); save();
+  $('#mini').hidden = false; $('#shell').classList.add('playing');
+  updateMeta(); markCurrent();
+}
+function markCurrent() { const c = Q.cur(); $$('.tr').forEach(r => { if (r._t) r.classList.toggle('cur', !!(c && r._t.id === c.id)); }); }
+function updateMeta() {
+  const t = Q.cur(); if (!t) return;
+  $('#mini-art').src = t.art || '/app/icon-192.png'; $('#mini-t').textContent = t.t; $('#mini-a').textContent = t.a;
+  document.title = `${t.t} · ${t.a} | Niche`;
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.t, artist: t.a, album: 'Niche', artwork: t.art ? [{ src: t.art, sizes: '480x480', type: 'image/jpeg' }] : [{ src: '/app/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+  syncNp();
+}
+function syncPlay() {
+  const playing = !audio.paused;
+  for (const id of ['mini-play', 'np-play']) { const b = $('#' + id); b.innerHTML = I(playing ? 'pause' : 'play'); b.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+}
+function syncNp() {
+  const t = Q.cur(); if (!t) return;
+  const liked = isLiked(S.data, t.id);
+  for (const id of ['mini-like', 'np-like']) { const b = $('#' + id); b.innerHTML = I('heart', liked); b.classList.toggle('on', liked); b.setAttribute('aria-label', liked ? 'Unlike' : 'Like'); }
+  $('#np-shuffle').classList.toggle('on', Q.shuffle); $('#np-shuffle').setAttribute('aria-pressed', Q.shuffle);
+  const rp = $('#np-repeat'); rp.classList.toggle('on', Q.repeat !== 'off'); rp.setAttribute('aria-label', 'Repeat: ' + Q.repeat); rp.dataset.mode = Q.repeat; rp.style.position = 'relative';
+  rp.innerHTML = I('repeat') + (Q.repeat === 'one' ? '<small style="position:absolute;font-size:9px;font-weight:800;top:6px;right:6px">1</small>' : '');
+  if ($('#np').hidden) return;
+  $('#np-art').src = t.art || '/app/icon-512.png'; $('#np-t').textContent = t.t; $('#np-a').textContent = t.a; $('#np-a').href = '#/artist/' + t.aid;
+  $('#np-ctx').textContent = Q.ctx.startsWith('radio') ? 'Song radio' : 'Now playing';
+  $('#np').style.setProperty('--npc', `hsl(${hue(t.id)} 45% 22%)`);
+  renderSide();
+}
+let sideTab = 'q';
+function renderSide() {
+  if ($('#np').hidden) return;
+  const el = $('#np-side');
+  if (sideTab === 'l') { el.innerHTML = '<h3>Lyrics</h3><p class="muted">Lyrics aren\'t available for this song. Niche only shows lyrics from licensed sources, and none is connected yet.</p>'; return; }
+  const c = Q.cur(), up = Q.upcoming().slice(0, 50);
+  el.innerHTML = `<h3>Now playing</h3>${c ? `<div class="tr cur">${art(c)}<span class="tt"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span><span></span></div>` : ''}
+    <h3 style="margin-top:16px">Next up</h3>${up.map((t, k) => `<div class="tr" data-k="${k}" role="button" tabindex="0">${art(t)}<span class="tt"><b>${esc(t.t)}</b><small>${esc(t.a)}</small></span><button class="ib" data-rm="${k}" aria-label="Remove from queue">${I('x')}</button></div>`).join('') || '<p class="muted">Queue is empty. Try Song radio.</p>'}`;
+  $$('[data-k]', el).forEach(r => r.onclick = e => { if (e.target.closest('[data-rm]')) return; Q.jump(Number(r.dataset.k)); startCur(); });
+  $$('[data-rm]', el).forEach(b => b.onclick = () => { Q.removeUpcoming(Number(b.dataset.rm)); renderSide(); });
+}
+function openNp() { $('#np').hidden = false; syncNp(); syncPlay(); paint($('#np')); }
+function closeNp() { $('#np').hidden = true; }
+const toggle = () => { if (!Q.cur()) return; if (audio.paused) { if (!audio.src) startCur(); else audio.play().catch(() => {}); } else audio.pause(); };
+const next = (auto = false) => { const t = Q.next(auto); if (t) { if (auto && Q.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); } else startCur(); } else if (auto) { audio.pause(); syncPlay(); } };
+const prev = () => { if (audio.currentTime > 3) { audio.currentTime = 0; return; } if (Q.prev()) startCur(); };
+let seeking = false;
+function wirePlayer() {
+  $('#mini-play').onclick = toggle; $('#np-play').onclick = toggle;
+  $('#mini-next').onclick = () => next(); $('#np-next').onclick = () => next();
+  $('#mini-prev').onclick = prev; $('#np-prev').onclick = prev;
+  $('#mini-like').onclick = () => like(Q.cur()); $('#np-like').onclick = () => like(Q.cur());
+  $('#mini-open').onclick = openNp; $('#np-close').onclick = closeNp;
+  $('#np-shuffle').onclick = () => { Q.setShuffle(!Q.shuffle); toast(Q.shuffle ? 'Shuffle on' : 'Shuffle off'); syncNp(); };
+  $('#np-repeat').onclick = () => { const r = Q.cycleRepeat(); toast({ off: 'Repeat off', all: 'Repeat all', one: 'Repeat one' }[r]); syncNp(); };
+  $('#np-add').onclick = () => Q.cur() && addToPlaylistSheet(Q.cur());
+  $('#np-more').onclick = () => Q.cur() && trackMenu(Q.cur());
+  $('#np-radio').onclick = async () => { const t = Q.cur(); if (!t) return; try { const ts = await getTracks('/api/m/radio/' + t.id); const rest = ts.filter(x => x.id !== t.id); Q.set([t, ...rest], 0, 'radio:' + t.id); toast(`Song radio: ${songs(rest.length)} queued`); syncNp(); } catch (e) { toast(e.message); } };
+  $('#np-tab-q').onclick = () => { sideTab = 'q'; $('#np-tab-q').setAttribute('aria-pressed', true); $('#np-tab-l').setAttribute('aria-pressed', false); renderSide(); };
+  $('#np-tab-l').onclick = () => { sideTab = 'l'; $('#np-tab-l').setAttribute('aria-pressed', true); $('#np-tab-q').setAttribute('aria-pressed', false); renderSide(); };
+  const seek = $('#np-seek');
+  seek.oninput = () => { seeking = true; $('#np-cur').textContent = fmt(seek.value / 1000 * (audio.duration || 0)); };
+  seek.onchange = () => { if (audio.duration) audio.currentTime = seek.value / 1000 * audio.duration; seeking = false; };
+  audio.addEventListener('play', syncPlay); audio.addEventListener('pause', syncPlay);
+  audio.addEventListener('playing', () => { failCount = 0; });
+  audio.addEventListener('ended', () => next(true));
+  audio.addEventListener('error', () => { if (!audio.getAttribute('src')) return; failCount++; toast("Can't play this song. Skipping."); if (failCount < 4) setTimeout(() => next(), 800); });
+  audio.addEventListener('timeupdate', () => {
+    const d = audio.duration || (Q.cur() || {}).d || 0, c = audio.currentTime;
+    $('#mini-fill').style.width = d ? (c / d * 100) + '%' : '0';
+    if (!seeking && !$('#np').hidden) { seek.value = d ? Math.round(c / d * 1000) : 0; $('#np-cur').textContent = fmt(c); $('#np-dur').textContent = fmt(d); }
+    if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && audio.duration && isFinite(audio.duration)) { try { navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(c, audio.duration), playbackRate: audio.playbackRate }); } catch { /* bad state */ } }
+  });
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession, set = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* unsupported */ } };
+    set('play', () => audio.play()); set('pause', () => audio.pause()); set('nexttrack', () => next()); set('previoustrack', prev);
+    set('seekto', d => { audio.currentTime = d.seekTime; }); set('seekbackward', d => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); }); set('seekforward', d => { audio.currentTime += d.seekOffset || 10; });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input,textarea,[contenteditable]')) return;
+    if (e.key === ' ' && !e.target.closest('button,a,[role=button]')) { e.preventDefault(); toggle(); }
+    else if (e.key === 'ArrowRight' && e.shiftKey) next(); else if (e.key === 'ArrowLeft' && e.shiftKey) prev();
+    else if (e.key === 'Escape') { if (!$('#sheet').hidden) closeSheet(); else closeNp(); }
+  });
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('niche:theme') || 'system') === 'system') setTheme('system'); });
+  window.addEventListener('online', () => toast('Back online')); window.addEventListener('offline', () => toast('You are offline'));
+}
+wirePlayer();
+boot();

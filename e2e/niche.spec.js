@@ -1,0 +1,127 @@
+const { test, expect } = require('@playwright/test');
+
+test('sign up → onboarding → feed → play → playlist → sign out/in', async ({ page, request }, info) => {
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  const email = `e2e+${Date.now()}-${info.project.name}@example.com`, pw = 'testpass123';
+  const nav = async name => { await page.locator(`a[data-nav="${name}"]:visible`).first().click(); };
+
+  // sign up
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=name]', 'E2E Tester');
+  await page.fill('input[name=email]', email);
+  await page.fill('input[name=password]', pw);
+  await page.click('#auth-go');
+  await expect(page.locator('#ob-genres')).toBeVisible();
+
+  // email verification link from the test outbox
+  const r = await request.get('/api/test/outbox?to=' + encodeURIComponent(email), { headers: { 'x-test-key': process.env.TEST_KEY } });
+  expect(r.status()).toBe(200);
+  const link = (await r.json()).mail.body.match(/https?:\/\/\S+#\/verify\/[\w-]+/)[0];
+
+  // onboarding: genres → songs
+  await page.click('#ob-genres');
+  await page.locator('[data-g]').nth(0).click();
+  await page.locator('[data-g]').nth(1).click();
+  await page.click('#ob-next');
+  await expect(page.locator('#pg .pick').nth(5)).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.locator('#pg .pick').nth(i).click();
+  await expect(page.locator('#ob-done')).toHaveText('Done (3)');
+  await page.click('#ob-done');
+
+  // feed
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+  await page.goto(new URL(link).pathname + new URL(link).hash);
+  await expect(page.locator('#toast')).toContainText('Email confirmed');
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+
+  // play a track
+  await page.locator('#h-made [data-ctx] .card').first().click();
+  await expect(page.locator('#mini')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.getElementById('audio').currentTime), { timeout: 30000 }).toBeGreaterThan(0.5);
+  const song = await page.locator('#mini-t').textContent();
+  await page.screenshot({ path: `test-results/${info.project.name}-playing.png` });
+
+  // add to a new playlist
+  await page.click('#mini-open');
+  await page.click('#np-add');
+  await page.click('#atp-new');
+  await page.fill('#pe input[name=name]', 'E2E Mix');
+  await page.click('#pe-save');
+  await page.click('#np-close');
+  await nav('library');
+  await page.locator('#main').getByText('E2E Mix').first().click();
+  await expect(page.locator('#lt')).toContainText(song.trim());
+
+  // sign out, then back in: data must come back from the server
+  await nav('settings');
+  await page.click('#signout');
+  await expect(page.locator('#auth-go')).toBeVisible();
+  await expect(page.locator('#auth-go')).toBeVisible();
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/app/#/signin');
+  await page.fill('input[name=email]', email);
+  await page.fill('input[name=password]', pw);
+  await page.click('#auth-go');
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+  await nav('library');
+  await expect(page.locator('#main').getByText('E2E Mix').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/${info.project.name}-final.png` });
+
+  // dark mode toggle
+  await nav('settings');
+  await page.click('[data-th="dark"]');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await nav('home');
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/${info.project.name}-dark.png` });
+
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('forgot password → email link → new password → sign in', async ({ page, request }, info) => {
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/api/auth/login')) errors.push(r.status() + ' ' + r.url()); });
+  const email = `e2e+r${Date.now()}-${info.project.name}@example.com`;
+  const signIn = async pw => { await page.goto('/app/#/signin'); await page.fill('input[name=email]', email); await page.fill('input[name=password]', pw); await page.click('#auth-go'); };
+  const mail = async () => (await (await request.get('/api/test/outbox?to=' + encodeURIComponent(email), { headers: { 'x-test-key': process.env.TEST_KEY } })).json()).mail;
+
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', email);
+  await page.fill('input[name=password]', 'oldpass123');
+  await page.click('#auth-go');
+  await page.click('#ob-skip');
+  await expect(page.locator('#main')).toBeVisible();
+  await page.locator('a[data-nav="settings"]:visible').first().click();
+  await page.click('#signout');
+  await expect(page.locator('#auth-go')).toBeVisible();
+
+  await page.goto('/app/#/forgot');
+  await page.fill('input[name=email]', email);
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByText('Check your email')).toBeVisible();
+  let m = null;
+  await expect.poll(async () => { m = await mail(); return m && m.subject; }, { timeout: 20000 }).toContain('Reset');
+  const link = new URL(m.body.match(/https?:\/\/\S+#\/reset\/[\w-]+/)[0]);
+
+  await page.goto(link.pathname + link.hash);
+  await page.fill('input[name=password]', 'newpass456');
+  await page.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(page.locator('#toast')).toContainText('Password saved');
+  await expect(page.locator('#shell')).toBeVisible();
+
+  await page.locator('a[data-nav="settings"]:visible').first().click();
+  await page.click('#signout');
+  await expect(page.locator('#auth-go')).toBeVisible();
+  expect(errors, errors.join(' | ')).toEqual([]);
+  await signIn('oldpass123');
+  await expect(page.locator('#ferr')).toContainText(/wrong|incorrect|match/i);
+  errors.length = 0; // that 401 for the wrong password is on purpose
+  await signIn('newpass456');
+  await expect(page.locator('#shell')).toBeVisible();
+  expect(errors, errors.join('\n')).toEqual([]);
+});

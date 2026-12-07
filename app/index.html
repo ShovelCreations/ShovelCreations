@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Niche</title>
+<meta name="description" content="Niche: stream music from independent artists. Playlists, radio and more.">
+<meta name="theme-color" content="#0b0b0e">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/icon-192.png">
+<link rel="stylesheet" href="/app/app.css">
+<script>try{var t=localStorage.getItem('niche:theme')||'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):t}catch(e){}</script>
+</head>
+<body>
+<div id="boot" class="boot"><div class="logo-mark big"></div></div>
+
+<section id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
+    <div id="auth-body"></div>
+  </div>
+  <p class="auth-foot"><a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · Music from independent artists on <a href="https://audius.co" target="_blank" rel="noopener">Audius</a></p>
+</section>
+
+<section id="onboard" class="onboard" hidden></section>
+
+<div id="shell" class="shell" hidden>
+  <nav class="side" aria-label="Main">
+    <div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
+    <a href="#/home" data-nav="home"><i data-i="home"></i><span>Home</span></a>
+    <a href="#/search" data-nav="search"><i data-i="search"></i><span>Search</span></a>
+    <a href="#/library" data-nav="library"><i data-i="library"></i><span>Library</span></a>
+    <a href="#/settings" data-nav="settings"><i data-i="gear"></i><span>Settings</span></a>
+    <div class="side-pl" id="side-pl"></div>
+  </nav>
+  <main id="main" class="main" tabindex="-1"></main>
+  <div id="mini" class="mini" hidden>
+    <button class="mini-info" id="mini-open" aria-label="Open player"><img id="mini-art" alt=""><span><b id="mini-t"></b><small id="mini-a"></small></span></button>
+    <div class="mini-ctl">
+      <button class="ib hide-s" id="mini-prev" aria-label="Previous"><i data-i="prev"></i></button>
+      <button class="ib play" id="mini-play" aria-label="Play"><i data-i="play"></i></button>
+      <button class="ib hide-s" id="mini-next" aria-label="Next"><i data-i="next"></i></button>
+      <button class="ib" id="mini-like" aria-label="Like"><i data-i="heart"></i></button>
+    </div>
+    <div class="mini-bar"><div id="mini-fill"></div></div>
+  </div>
+</div>
+
+<section id="np" class="np" hidden aria-label="Now playing">
+  <header><button class="ib" id="np-close" aria-label="Close player"><i data-i="down"></i></button><span id="np-ctx">Now playing</span><button class="ib" id="np-more" aria-label="More"><i data-i="dots"></i></button></header>
+  <div class="np-body">
+    <div class="np-left">
+      <img id="np-art" alt="">
+      <div class="np-meta"><div><h2 id="np-t"></h2><a id="np-a" href="#"></a></div><button class="ib" id="np-like" aria-label="Like"><i data-i="heart"></i></button></div>
+      <div class="seek"><input type="range" id="np-seek" min="0" max="1000" value="0" aria-label="Seek"><div class="times"><span id="np-cur">0:00</span><span id="np-dur">0:00</span></div></div>
+      <div class="np-ctl">
+        <button class="ib" id="np-shuffle" aria-label="Shuffle"><i data-i="shuffle"></i></button>
+        <button class="ib" id="np-prev" aria-label="Previous"><i data-i="prev"></i></button>
+        <button class="ib play big" id="np-play" aria-label="Play"><i data-i="play"></i></button>
+        <button class="ib" id="np-next" aria-label="Next"><i data-i="next"></i></button>
+        <button class="ib" id="np-repeat" aria-label="Repeat"><i data-i="repeat"></i></button>
+      </div>
+      <div class="np-tools">
+        <button class="chip" id="np-add"><i data-i="plus"></i>Add to playlist</button>
+        <button class="chip" id="np-radio"><i data-i="radio"></i>Song radio</button>
+        <button class="chip" id="np-tab-q" aria-pressed="true">Queue</button>
+        <button class="chip" id="np-tab-l" aria-pressed="false">Lyrics</button>
+      </div>
+    </div>
+    <div class="np-right" id="np-side"></div>
+  </div>
+</section>
+
+<div id="sheet" class="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<audio id="audio" preload="auto"></audio>
+<script type="module" src="/app/app.js"></script>
+</body>
+</html>
