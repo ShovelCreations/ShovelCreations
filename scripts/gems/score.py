@@ -80,6 +80,8 @@ def main():
         for r in res:
             raw = json.dumps({k: r['raw'].get(k) for k in keep if k in r['raw']}, ensure_ascii=False)
             f.write(f"INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES({q(r['id'])},{q(raw)},{q(r['genre'] or '')},{r['catchy']},{r['party_mix']},{r['chill']},{int(r['plays'])},{int(__import__('time').time() * 1000)});\n")
+    rows = [{'id': r['id'], 'raw': {k: r['raw'].get(k) for k in keep if k in r['raw']}, 'genre': r['genre'] or '', 'catchy': r['catchy'], 'party': r['party_mix'], 'chill': r['chill'], 'plays': int(r['plays'])} for r in res]
+    json.dump({'rows': rows}, open(os.path.join(D, 'gems-load.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'wrote gems.sql ({len(res)} rows); load: npx wrangler d1 execute niche-colisten --remote -c wrangler.niche.jsonc --file scripts/gems/gems.sql')
     print(f"\n{'catchy':>6} {'eng':>5} {'appr':>5} {'dance':>5} {'party':>5} {'plays':>6}  song")
     for r in res: print(f"{r['catchy']:6.1f} {r['engagement']:5.2f} {r['approachability']:5.2f} {r['danceability']:5.2f} {r['party']:5.2f} {r['plays']:6}  {r['title'][:45]} - {r['artist'][:20]} [{r['genre']}]")

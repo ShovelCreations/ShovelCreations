@@ -244,9 +244,9 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/gems' && m === 'GET') { // little-known songs scored offline by scripts/gems/score.py
     const sort = { party: 'party', chill: 'chill' }[url.searchParams.get('sort')] || 'catchy';
     return cached(req, ctx, 900, async () => {
-      const rs = await env.DB.prepare(`SELECT raw FROM gems ORDER BY ${sort} DESC LIMIT 120`).all(), per = {};
+      const rs = await env.DB.prepare(`SELECT raw FROM gems ORDER BY ${sort} DESC LIMIT 400`).all(), per = {};
       const tracks = normList(rs.results.map(r => { try { return JSON.parse(r.raw); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
-      return { tracks: tracks.slice(0, 60) };
+      return { tracks: tracks.slice(0, 200) };
     });
   }
   if (p === '/api/m/trending' && m === 'GET') {
@@ -268,17 +268,33 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/recs' && m === 'GET') {
     const gs = (url.searchParams.get('g') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
     const as = (url.searchParams.get('a') || '').split(',').filter(x => TRACK_ID.test(x)).slice(0, 3);
+    const r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0)); // client picks a rotation so each visit draws a different slice
     return cached(req, ctx, 900, async () => {
-      const lists = await Promise.all([...gs.map(g => audius('/tracks/trending', { genre: g, time: 'month', limit: 25 }).catch(() => [])),
+      const deep = g => [['week', 0], ['month', 30 * (r % 3)], ['allTime', 30 * (r % 4)]].map(([time, offset]) => audius('/tracks/trending', { genre: g, time, limit: 30, offset }).catch(() => []));
+      const lists = await Promise.all([...gs.flatMap(deep),
         ...as.map(a => audius(`/users/${a}/tracks`, { limit: 10, sort: 'plays' }).catch(() => []))]);
       const norm = lists.map(normList), out = [], seen = new Set();
-      for (let i = 0; out.length < 60 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
+      for (let i = 0; out.length < 150 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
       return { tracks: out };
     });
   }
   if ((mm = p.match(/^\/api\/share\/([a-z0-9]{10})$/)) && m === 'GET') {
     const row = await env.DB.prepare('SELECT blob, t FROM shared WHERE id=?').bind(mm[1]).first();
     return row ? json({ playlist: JSON.parse(row.blob), t: row.t }) : json({ error: 'not found' }, 404);
+  }
+  if (p.startsWith('/api/gems/')) { // scoring job (GitHub Action): needs the GEMS_KEY secret
+    const k = req.headers.get('x-gems-key') || '';
+    if (!env.GEMS_KEY || k.length !== env.GEMS_KEY.length || await sha256(k) !== await sha256(env.GEMS_KEY)) return json({ error: 'not found' }, 404);
+    if (p === '/api/gems/ids' && m === 'GET') return json({ ids: (await env.DB.prepare('SELECT id FROM gems').all()).results.map(r => r.id) });
+    if (p === '/api/gems/load' && m === 'POST') {
+      const now = Date.now(), rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && TRACK_ID.test(String(r.id)) && r.raw).slice(0, 500);
+      const n = x => Math.max(0, Math.min(100, Number(x) || 0));
+      const st = env.DB.prepare('INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES(?,?,?,?,?,?,?,?)');
+      if (rows.length) await env.DB.batch(rows.map(r => st.bind(String(r.id), JSON.stringify(r.raw).slice(0, 8000), String(r.genre || '').slice(0, 40), n(r.catchy), n(r.party), n(r.chill), Math.max(0, r.plays | 0), now)));
+      await env.DB.prepare('DELETE FROM gems WHERE t < ?').bind(now - 45 * DAY).run();
+      return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
+    }
+    return json({ error: 'not found' }, 404);
   }
   if (p === '/api/test/outbox' && m === 'GET') { // e2e only: needs the TEST_KEY secret
     const k = req.headers.get('x-test-key') || '';

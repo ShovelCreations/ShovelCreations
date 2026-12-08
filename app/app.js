@@ -173,7 +173,7 @@ function authView(mode, token) {
     <form id="f" novalidate>${up ? '<label class="field"><span>Your name</span><input name="name" autocomplete="name" maxlength="60"></label>' : ''}
     <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
     <label class="field"><span>Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8"></label>
-    ${up ? '<p class="muted" style="font-size:13px;margin:-4px 0 8px">8+ characters with letters and numbers.</p>' : '<p style="margin:-4px 0 8px;text-align:right"><a class="link" href="#/forgot" style="font-size:13px">Forgot password?</a></p>'}
+    ${up ? '<p class="muted" style="font-size:13px;margin:-4px 0 8px">8+ characters with letters and numbers.</p>' : S.cfg.mail !== 'live' ? '' : '<p style="margin:-4px 0 8px;text-align:right"><a class="link" href="#/forgot" style="font-size:13px">Forgot password?</a></p>'}
     <div class="err" id="ferr"></div><button class="btn wide" id="auth-go">${up ? 'Create account' : 'Sign in'}</button></form>${gBtn}
     ${up ? '<p class="muted" style="font-size:12px;margin:14px 0 0">By signing up you agree to the <a class="link" href="/terms.html">Terms</a> and <a class="link" href="/privacy.html">Privacy Policy</a>.</p>' : ''}`;
   $$('[data-go]', body).forEach(b => b.onclick = () => { location.hash = '#/' + b.dataset.go; });
@@ -184,7 +184,7 @@ function authView(mode, token) {
     b.disabled = true;
     try {
       const r = await api(up ? '/api/auth/signup' : '/api/auth/login', { method: 'POST', body: { email: f.email.value, password: f.password.value, name: up ? f.name.value : undefined } });
-      if (up && S.cfg.mail !== 'off') toast('Check your email to confirm your account.', 4000);
+      if (up && S.cfg.mail === 'live') toast('Check your email to confirm your account.', 4000);
       await signedIn(r.user, r.fresh);
     } catch (er) { err.textContent = er.message; b.disabled = false; }
   };
@@ -218,7 +218,7 @@ function onboard(step = 'start', ctx = {}) {
   if (step === 'start') {
     el.innerHTML = `<div class="ob-wrap"><div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
       <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Bring a playlist you already love, or tell us what you're into.</p>
-      <div class="ob-choices"><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">From Spotify, YouTube, or a list of songs.</span></button>
+      <div class="ob-choices"><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">${S.cfg.imports.spotify || S.cfg.imports.youtube ? 'From ' + [S.cfg.imports.spotify && 'Spotify', S.cfg.imports.youtube && 'YouTube'].filter(Boolean).join(', ') + ', or a list of songs.' : 'Paste a list of songs you love.'}</span></button>
       <button class="ob-choice" id="ob-genres">${I('spark')}<b>Pick genres and songs</b><span class="muted">Choose a few styles, then tap songs you like.</span></button></div>
       <p><button class="link" id="ob-skip">Skip for now</button></p></div>`;
     $('#ob-import').onclick = () => onboard('import'); $('#ob-genres').onclick = () => onboard('genres');
@@ -243,12 +243,12 @@ function onboard(step = 'start', ctx = {}) {
     }).catch(e => { $('#pg').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
     $('#ob-done').onclick = () => { const ts = [...picked.values()]; ts.reverse().forEach(t => toggleLike(S.data, t)); ts.forEach(t => api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: 1 } }).catch(() => {})); finish({ genres: ctx.genres }); };
   } else if (step === 'import') {
-    const im = S.cfg.imports || {}, kind = ctx.kind || (im.spotify ? 'spotify' : im.youtube ? 'youtube' : 'text');
-    const tab = (k, label) => `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>`;
+    const im = S.cfg.imports || {}, kind = im[ctx.kind] ? ctx.kind : im.spotify ? 'spotify' : im.youtube ? 'youtube' : 'text';
+    const tab = (k, label) => k === 'text' || im[k] ? `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>` : '';
     const off = k => !im[k] ? `<p class="banner"><span>${k === 'spotify' ? 'Spotify' : 'YouTube'} import isn't switched on yet. Paste your song list instead.</span></p>` : '';
     el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Import a playlist</h1>
       <p class="muted">We find each song on Niche. Niche plays independent artists, so some big-label songs may be missing.</p>
-      <div class="genres">${tab('spotify', 'Spotify')}${tab('youtube', 'YouTube')}${tab('text', 'Paste a list')}</div>
+      ${im.spotify || im.youtube ? `<div class="genres">${tab('spotify', 'Spotify')}${tab('youtube', 'YouTube')}${tab('text', 'Paste a list')}</div>` : ''}
       <form id="f" style="max-width:560px">${kind === 'text' ? `<label class="field"><span>One song per line: Artist - Title</span><textarea name="text" required placeholder="Artist - Song title"></textarea></label>`
         : `${off(kind)}<label class="field"><span>${kind === 'spotify' ? 'Spotify' : 'YouTube'} playlist link</span><input name="url" type="url" required ${im[kind] ? '' : 'disabled'} placeholder="https://"></label>`}
       <div class="err" id="ferr"></div><button class="btn" id="imp-go" ${kind !== 'text' && !im[kind] ? 'disabled' : ''}>Import</button></form><div id="imp-res"></div></div>`;
@@ -295,11 +295,13 @@ const loading = n => `<div class="cards">${'<div class="card"><div class="skel" 
 
 // ---------- views ----------
 function verifyBanner() {
-  if (!S.user || S.user.verified) return '';
+  if (!S.user || S.user.verified || S.cfg.mail !== 'live') return '';
   return `<div class="banner" id="vb"><span>Confirm your email (${esc(S.user.email)}) to keep your account safe.</span><button class="chip" id="vb-resend">Resend email</button></div>`;
 }
 function bindVerify(main) { const b = $('#vb-resend', main); if (b) b.onclick = async () => { b.disabled = true; try { const r = await api('/api/auth/resend', { method: 'POST' }); toast(r.ok ? 'Sent. Check your inbox.' : 'Email sending is not set up yet.'); } catch (e) { toast(e.message); } }; }
 
+// new mix each app open: rotation picks a different server slice, jitter reshuffles close scores, fresh pushes down songs just heard
+const ROT = Math.floor(Math.random() * 12), MIX = { fresh: true, jitter: 2.5 };
 function viewHome(main) {
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const w = taste(S.data), top = (o, n) => Object.entries(o).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0]);
@@ -313,15 +315,15 @@ function viewHome(main) {
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
   if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
   if (S.data.recent.length) { S.lists.recent = S.data.recent; put('h-recent', cardRow('Recently played', S.data.recent, 'recent', '#/recent')); }
-  getTracks(`/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}`).then(ts => { const l = rankRecs(ts, S.data); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));
-  const seed = S.data.likes[0];
+  getTracks(`/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}&r=${ROT}`).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));
+  const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];
   if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
   Promise.all(g.slice(0, 2).map(x => getTracks('/api/m/trending?genre=' + encodeURIComponent(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
     put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
   });
-  getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending on Niche', ts, 'trend', '#/genre/')); }).catch(() => {});
+  getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending now', ts, 'trend', '#/genre/')); }).catch(() => {});
   for (const [k, sort] of [['gems', 'catchy'], ['party', 'party'], ['chill', 'chill']]) {
-    getTracks('/api/m/gems?sort=' + sort).then(ts => { const l = rankRecs(ts, S.data, 20); S.lists[k] = l; put('h-' + k, cardRow(GEMS[sort].title, l, k, '#/gems/' + sort)); }).catch(() => {});
+    getTracks('/api/m/gems?sort=' + sort).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 6 }); S.lists[k] = l; put('h-' + k, cardRow(GEMS[sort].title, l, k, '#/gems/' + sort)); }).catch(() => {});
   }
 }
 // little-known songs scored for catchiness by an open music model (scripts/gems/score.py)
@@ -425,6 +427,7 @@ function viewShared(main, id) {
 }
 function viewDonate(main, arg) {
   const sid = (String(arg || '').match(/^thanks\/(cs_[A-Za-z0-9_]+)$/) || [])[1], mode = S.cfg.donate;
+  if (!mode && !sid) { location.hash = '#/home'; return; }
   main.innerHTML = `<div class="view-h"><h1>Support Niche</h1></div><section class="set-sec" id="dn">
     <p class="muted">Niche is free. Donations pay for servers and keep it ad-free. Payments run on Stripe; we never see your card.</p>
     ${!mode ? '<p class="muted">Donations are coming soon.</p>' : `${mode === 'test' ? '<p class="muted" id="dn-test">Test mode: no real money moves.</p>' : ''}
@@ -443,13 +446,13 @@ function viewSettings(main) {
   main.innerHTML = `<div class="view-h"><h1>Settings</h1></div>
     <section class="set-sec"><h2>Account</h2>
       <div class="set-row"><span><b id="set-name">${esc(u.name)}</b><br><small class="muted">${esc(u.email)}</small>${u.no ? `<br><small class="muted" id="set-no">Member #${u.no}</small>` : ''}</span><button class="chip" id="set-rename">${I('edit')}Change name</button></div>
-      <div class="set-row"><span>Email ${u.verified ? '<span class="ok">confirmed</span>' : '<span class="muted">not confirmed</span>'}</span>${u.verified ? '' : '<button class="chip" id="vb-resend">Resend email</button>'}</div>
-      ${u.hasPassword ? '' : '<div class="set-row"><span class="muted">You sign in with Google. To add a password, use "Forgot password" on the sign-in screen.</span></div>'}
+      ${S.cfg.mail !== 'live' ? '' : `<div class="set-row"><span>Email ${u.verified ? '<span class="ok">confirmed</span>' : '<span class="muted">not confirmed</span>'}</span>${u.verified ? '' : '<button class="chip" id="vb-resend">Resend email</button>'}</div>`}
+      ${u.hasPassword ? '' : '<div class="set-row"><span class="muted">You sign in with Google.</span></div>'}
     </section>
     <section class="set-sec"><h2>Look</h2><div class="set-row"><span>Theme</span><div class="seg" role="group" aria-label="Theme">${['system', 'dark', 'light'].map(x => `<button data-th="${x}" aria-pressed="${th === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div></div></section>
     <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" href="#/welcome">Redo setup</a></div></section>
-    <section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>
-    <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API. Lyrics show only from licensed sources; none is connected yet.</p>
+    ${S.cfg.donate ? '<section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>' : ''}
+    <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API.</p>
       <p style="margin:12px 0 0"><a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
     <section class="set-sec"><div class="set-row"><button class="btn ghost" id="signout">Sign out</button><button class="link" id="del-acct" style="color:#ff5a5a">Delete account</button></div></section>`;
   bindVerify(main);

@@ -49,9 +49,11 @@ export function taste(d) {
 }
 export const scoreTrack = (w, t) => (w.g[t.g] || 0) + (w.a[t.aid] || 0) + (t.tags || []).reduce((s, k) => s + (w.tag[k] || 0), 0);
 // rank candidates for "Made for you": drop liked + twice-skipped, best score first, max 3 per artist
-export function rankRecs(tracks, d, max = 40) {
+// opts.fresh: push down songs played lately; opts.jitter + opts.rnd: random nudge so rows change each visit
+export function rankRecs(tracks, d, max = 40, opts = {}) {
   const w = taste(d), liked = new Set((d.likes || []).map(t => t.id)), sk = d.skips || {}, per = {}, out = [];
-  const list = tracks.filter(t => !liked.has(t.id) && !((sk[t.id] || {}).n >= 2)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 }));
+  const heard = new Set(opts.fresh ? (d.recent || []).slice(0, 50).map(t => t.id) : []), rnd = opts.rnd || Math.random, j = opts.jitter || 0;
+  const list = tracks.filter(t => !liked.has(t.id) && !((sk[t.id] || {}).n >= 2)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 - (heard.has(t.id) ? 3 : 0) + (j ? rnd() * j : 0) }));
   list.sort((x, y) => y.s - x.s);
   for (const { t } of list) { if (out.length >= max) break; per[t.aid] = (per[t.aid] || 0) + 1; if (per[t.aid] <= 3) out.push(t); }
   return out;

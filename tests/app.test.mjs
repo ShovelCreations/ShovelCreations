@@ -76,3 +76,13 @@ test('recs: history changes the ranking', () => {
   assert.ok(!C.rankRecs(cands, d).some(t => t.id === 'r1'));
   assert.ok(!C.rankRecs([...cands, tr('x1', 'Jazz', 'aj2')], d).some(t => t.id === 'x1'));
 });
+
+test('rankRecs opts: fresh pushes down heard songs, jitter changes order', () => {
+  const ts = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => tr(id, 'Jazz', 'ar' + i));
+  const d = { likes: [], skips: {}, recent: [{ id: 'a' }] };
+  assert.equal(C.rankRecs(ts, d)[0].id, 'a');
+  assert.notEqual(C.rankRecs(ts, d, 40, { fresh: true })[0].id, 'a');
+  let k = 0; const seq = [0.9, 0.1, 0.5, 0.2, 0.8, 0.3];
+  const order = C.rankRecs(ts, d, 40, { jitter: 5, rnd: () => seq[k++ % 6] }).map(t => t.id).join('');
+  assert.notEqual(order, 'abcdef');
+});

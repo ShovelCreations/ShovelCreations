@@ -1,4 +1,4 @@
-# Every 6 hours: score new little-known Audius songs for catchiness and load them into the preview D1 (Hidden bangers rows).
+# Every 6 hours: score new little-known Audius songs for catchiness and load them into the preview app (Hidden bangers rows).
 name: Score new gems
 on:
   schedule: [{ cron: '17 */6 * * *' }]
@@ -12,12 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      D: npx -y wrangler@4 d1 execute niche-colisten --remote -c wrangler.niche.jsonc
+      GEMS_KEY: ${{ secrets.GEMS_KEY }}
+      APP: https://niche-app.zingerergie.workers.dev
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
       - uses: astral-sh/setup-uv@v6
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Cache models
@@ -31,13 +29,8 @@ jobs:
                    classification-heads/approachability/approachability_regression-discogs-effnet-1.onnx classification-heads/danceability/danceability-discogs-effnet-1.onnx \
                    classification-heads/mood_party/mood_party-discogs-effnet-1.onnx; do [ -f "$(basename $u)" ] || curl -sfSO "$b/$u"; done
       - name: List already-scored songs
-        run: |
-          $D --json --command "SELECT id FROM gems" > ids.json || { head -c 600 ids.json; exit 1; }
-          node -e "const j=JSON.parse(require('fs').readFileSync('ids.json','utf8'));const r=(Array.isArray(j)?j[0]:j).results;if(!r){console.error(JSON.stringify(j).slice(0,600));process.exit(1)}console.log(r.map(x=>x.id).join('\n'))" > scored.txt
-          wc -l scored.txt
+        run: curl -sfS -H "x-gems-key: $GEMS_KEY" "$APP/api/gems/ids" | jq -r '.ids[]' > scored.txt && wc -l scored.txt
       - name: Score new songs
         run: GEMS_SKIP=scored.txt uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py ${{ inputs.count || '200' }} 5000
-      - name: Load into D1 and drop old rows
-        run: |
-          if [ -s scripts/gems/gems.sql ]; then $D --file scripts/gems/gems.sql; else echo "no new songs"; fi
-          $D --command "DELETE FROM gems WHERE t < (unixepoch() - 45*86400) * 1000"
+      - name: Load into the app
+        run: curl -sfS -X POST -H "x-gems-key: $GEMS_KEY" -H 'x-niche: 1' -H 'content-type: application/json' --data-binary @scripts/gems/gems-load.json "$APP/api/gems/load"

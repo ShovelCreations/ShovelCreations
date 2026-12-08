@@ -177,11 +177,10 @@ test('not for me hides songs and artists; insights sum up your sound', () => {
   assert.ok(s.niche > 70 && s.niche <= 100);
 });
 
-test('app page loads core + config and shows the three rows and sign-ins', () => {
+test('root page only sends people to the real app (no demo numbers) and config has no secrets', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(html, /<script src="config\.js"><\/script>/);
-  assert.match(html, /<script src="niche-core\.js"><\/script>/);
-  for (const s of ['For you', 'Rising', 'New Artists', 'Gold Nuggets', 'Sign in', 'Continue without signing in', 'Play Flow', 'Song radio', 'manifest.webmanifest']) assert.ok(html.includes(s), s);
+  assert.match(html, /location\.replace\('\/app\/'/);
+  assert.ok(!/Math\.random|reposts/i.test(html), 'no fake counters');
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'config.js'), 'utf8');
   assert.ok(!/secret\w*\s*:/i.test(cfg), 'no client secrets in config');
   const vals = [...cfg.matchAll(/:\s*'([^']{8,})'/g)].map(m => m[1]);

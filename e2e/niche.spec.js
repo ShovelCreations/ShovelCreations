@@ -94,15 +94,15 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await page.click('#theme-btn');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // donate page: reachable from settings; in Stripe test mode, Donate opens Stripe Checkout
+  // donate shows only when Stripe is set up; nothing unfinished is visible
   await nav('settings');
-  await page.click('#set-donate');
-  await expect(page.locator('#main h1')).toHaveText('Support Niche');
-  if (await page.locator('#dn-test').count()) {
-    await page.click('[data-amt="3"]');
-    await page.click('#dn-go');
-    await page.waitForURL(/checkout\.stripe\.com/);
-  } else await expect(page.locator('#dn')).toContainText('coming soon');
+  const cfg = await (await request.get('/api/config')).json();
+  if (cfg.donate) {
+    await page.click('#set-donate');
+    await expect(page.locator('#main h1')).toHaveText('Support Niche');
+  } else await expect(page.locator('#set-donate')).toHaveCount(0);
+  if (cfg.mail !== 'live') await expect(page.locator('#main')).not.toContainText('Resend email');
+  await expect(page.locator('#main')).not.toContainText(/coming soon|Lyrics|Forgot password/);
 
   expect(errors, errors.join('\n')).toEqual([]);
 });
