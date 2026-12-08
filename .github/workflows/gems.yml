@@ -31,7 +31,10 @@ jobs:
                    classification-heads/approachability/approachability_regression-discogs-effnet-1.onnx classification-heads/danceability/danceability-discogs-effnet-1.onnx \
                    classification-heads/mood_party/mood_party-discogs-effnet-1.onnx; do [ -f "$(basename $u)" ] || curl -sfSO "$b/$u"; done
       - name: List already-scored songs
-        run: $D --json --command "SELECT id FROM gems" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s)[0].results.map(r=>r.id).join('\n')))" > scored.txt && wc -l scored.txt
+        run: |
+          $D --json --command "SELECT id FROM gems" > ids.json || { head -c 600 ids.json; exit 1; }
+          node -e "const j=JSON.parse(require('fs').readFileSync('ids.json','utf8'));const r=(Array.isArray(j)?j[0]:j).results;if(!r){console.error(JSON.stringify(j).slice(0,600));process.exit(1)}console.log(r.map(x=>x.id).join('\n'))" > scored.txt
+          wc -l scored.txt
       - name: Score new songs
         run: GEMS_SKIP=scored.txt uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py ${{ inputs.count || '200' }} 5000
       - name: Load into D1 and drop old rows
