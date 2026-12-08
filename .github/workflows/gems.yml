@@ -29,8 +29,10 @@ jobs:
                    classification-heads/approachability/approachability_regression-discogs-effnet-1.onnx classification-heads/danceability/danceability-discogs-effnet-1.onnx \
                    classification-heads/mood_party/mood_party-discogs-effnet-1.onnx; do [ -f "$(basename $u)" ] || curl -sfSO "$b/$u"; done
       - name: List already-scored songs
-        run: curl -sfS -H "x-gems-key: $GEMS_KEY" "$APP/api/gems/ids" | jq -r '.ids[]' > scored.txt && wc -l scored.txt
+        run: |
+          curl -sfS -H "x-gems-key: $GEMS_KEY" "$APP/api/gems/ids" | jq -r '.ids[]' > scored.txt && wc -l scored.txt
       - name: Score new songs
         run: GEMS_SKIP=scored.txt uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py ${{ inputs.count || '200' }} 5000
       - name: Load into the app
-        run: curl -sfS -X POST -H "x-gems-key: $GEMS_KEY" -H 'x-niche: 1' -H 'content-type: application/json' --data-binary @scripts/gems/gems-load.json "$APP/api/gems/load"
+        run: |
+          curl -sfS -X POST -H "x-gems-key: $GEMS_KEY" -H 'x-niche: 1' -H 'content-type: application/json' --data-binary @scripts/gems/gems-load.json "$APP/api/gems/load"
