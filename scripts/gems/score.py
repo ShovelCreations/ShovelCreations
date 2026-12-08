@@ -1,0 +1,73 @@
+# Score little-known Audius songs for catchiness with MTG Essentia models (ONNX).
+# usage: uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py [N] [MAXPLAYS]
+import json, os, subprocess, sys, urllib.request, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np, librosa, onnxruntime as ort
+
+D = os.path.dirname(os.path.abspath(__file__)); M = os.path.join(D, 'models')
+API, APP, UA = 'https://api.audius.co/v1', 'niche', 'niche-gems/1.0'
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 40
+MAXPLAYS = int(sys.argv[2]) if len(sys.argv) > 2 else 3000
+
+def get(path, **q):
+    q['app_name'] = APP
+    req = urllib.request.Request(f'{API}{path}?{urllib.parse.urlencode(q)}', headers={'User-Agent': UA, 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)['data']
+
+def candidates():
+    seen, out = set(), []
+    lists = [get('/tracks/trending/underground', limit=100)]
+    for g in ['Electronic', 'Hip-Hop/Rap', 'Pop', 'House', 'R&B/Soul', 'Alternative', 'Lo-Fi', 'Trap', 'Rock', 'Latin', 'Ambient', 'Acoustic', 'Jazz', 'Folk']:
+        lists.append(get('/tracks/trending', genre=g, time='month', limit=100))
+    rr = [t for i in range(100) for l in lists if i < len(l) for t in [l[i]]]  # round-robin so every genre gets in
+    for t in rr:
+        if t['id'] in seen or not t.get('is_streamable', True): continue
+        seen.add(t['id'])
+        if t.get('play_count', 0) <= MAXPLAYS and 90 <= t.get('duration', 0) <= 480: out.append(t)
+    return out
+
+# MusiCNN-style input used by discogs-effnet: 16 kHz, 512/256 frames, 96 Slaney mel bands, log10(1 + 10000x)
+FB = librosa.filters.mel(sr=16000, n_fft=512, n_mels=96, fmin=0, fmax=8000, htk=False, norm='slaney')
+def mel(y):
+    S = np.abs(librosa.stft(y, n_fft=512, hop_length=256, window='hann', center=False))
+    return np.log10(1 + 10000 * (FB @ S ** 2)).T.astype(np.float32)  # Essentia MelBands default type='power'; frames x 96
+
+def patches(m, size=128, hop=62):
+    return np.stack([m[i:i + size] for i in range(0, len(m) - size + 1, hop)])
+
+def audio(tid, dur):
+    start = max(0, min(45, dur / 4))
+    url = f'{API}/tracks/{tid}/stream?app_name={APP}'
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-user_agent', UA, '-ss', str(start), '-t', '75', '-i', url, '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
+                         capture_output=True, timeout=120).stdout
+    return np.frombuffer(raw, np.float32)
+
+EFF = ort.InferenceSession(os.path.join(M, 'discogs-effnet-bsdynamic-1.onnx'))
+HEADS = {k: ort.InferenceSession(os.path.join(M, f)) for k, f in {
+    'engagement': 'engagement_regression-discogs-effnet-1.onnx', 'approachability': 'approachability_regression-discogs-effnet-1.onnx',
+    'danceability': 'danceability-discogs-effnet-1.onnx', 'party': 'mood_party-discogs-effnet-1.onnx'}.items()}
+
+def score(y):
+    emb = EFF.run(['embeddings'], {'melspectrogram': patches(mel(y))})[0]
+    s = {}
+    for k, h in HEADS.items():
+        a = h.run(None, {'embeddings': emb})[0].mean(0)
+        s[k] = float(a[1] if k == 'party' else a[0])  # regression value; danceable = class 0, party = class 1
+    s['catchy'] = round(100 * (0.4 * s['engagement'] + 0.3 * s['approachability'] + 0.15 * s['danceability'] + 0.15 * s['party']), 1)
+    return s
+
+def main():
+    c = candidates(); print(f'{len(c)} candidates with <= {MAXPLAYS} plays; scoring {min(N, len(c))}', flush=True)
+    c = c[:N]
+    with ThreadPoolExecutor(6) as ex: ys = list(ex.map(lambda t: audio(t['id'], t['duration']), c))
+    res = []
+    for t, y in zip(c, ys):
+        if len(y) < 16000 * 20: print('skip (no audio):', t['title']); continue
+        s = score(y)
+        res.append({'id': t['id'], 'title': t['title'], 'artist': t['user']['name'], 'genre': t.get('genre'), 'plays': t.get('play_count', 0), **s})
+    res.sort(key=lambda r: -r['catchy'])
+    json.dump(res, open(os.path.join(D, 'gems.json'), 'w'), indent=1)
+    print(f"\n{'catchy':>6} {'eng':>5} {'appr':>5} {'dance':>5} {'party':>5} {'plays':>6}  song")
+    for r in res: print(f"{r['catchy']:6.1f} {r['engagement']:5.2f} {r['approachability']:5.2f} {r['danceability']:5.2f} {r['party']:5.2f} {r['plays']:6}  {r['title'][:45]} - {r['artist'][:20]} [{r['genre']}]")
+
+if __name__ == '__main__': main()
