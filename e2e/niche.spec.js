@@ -78,6 +78,16 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-dark.png` });
 
+  // donate page: reachable from settings; in Stripe test mode, Donate opens Stripe Checkout
+  await nav('settings');
+  await page.click('#set-donate');
+  await expect(page.locator('#main h1')).toHaveText('Support Niche');
+  if (await page.locator('#dn-test').count()) {
+    await page.click('[data-amt="3"]');
+    await page.click('#dn-go');
+    await page.waitForURL(/checkout\.stripe\.com/);
+  } else await expect(page.locator('#dn')).toContainText('coming soon');
+
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
@@ -123,5 +133,23 @@ test('forgot password → email link → new password → sign in', async ({ pag
   errors.length = 0; // that 401 for the wrong password is on purpose
   await signIn('newpass456');
   await expect(page.locator('#shell')).toBeVisible();
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('YouTube song plays in the official YouTube player', async ({ page }, info) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', `e2e+y${Date.now()}-${info.project.name}@example.com`);
+  await page.fill('input[name=password]', 'testpass123');
+  await page.click('#auth-go');
+  await page.click('#ob-skip');
+  await expect(page.locator('#main')).toBeVisible();
+  const vid = 'jfKfPfyJRdk';
+  const id = await page.evaluate(async v => (await (await fetch('/api/share', { method: 'POST', headers: { 'x-niche': '1', 'content-type': 'application/json' }, body: JSON.stringify({ name: 'YT', tracks: [{ id: 'yt' + v, yt: v, t: 'lofi radio', a: 'Lofi Girl', aid: '', art: '', d: 0, g: '', tags: [] }] }) })).json()).id, vid);
+  await page.goto('/app/#/p/' + id);
+  await page.locator('.tr').first().click();
+  await expect(page.locator('#yt-box')).toBeVisible();
+  await expect(page.locator('#yt-box iframe')).toHaveAttribute('src', new RegExp('youtube[.]com/embed/' + vid));
   expect(errors, errors.join('\n')).toEqual([]);
 });

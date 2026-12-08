@@ -1,6 +1,7 @@
 // Niche API: email + Google login, sessions, encrypted user data, shared playlists, music (Audius), co-listen.
 // Secrets: DATA_KEY (base64, 32 bytes); optional RESEND_API_KEY + MAIL_FROM (real email), TEST_KEY (test outbox),
 // SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY (imports). Vars: GOOGLE_CLIENT_ID. D1: DB.
+// Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
 import { audius, normList, normTrack, mixRadio, parseLines } from './music.js';
 
@@ -148,6 +149,7 @@ function matchScore(want, got) {
   const artist = want.a && words(want.a).some(x => words(got.a).includes(x)) ? 0.5 : 0;
   return hit / w.size + artist;
 }
+export const ytTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: String(it.t).slice(0, 200), a: String(it.a || it.ch || 'YouTube').slice(0, 120), aid: '', art: `https://i.ytimg.com/vi/${it.vid}/hqdefault.jpg`, d: 0, g: '', m: '', tags: [] });
 async function importNames(env, kind, url) {
   if (kind === 'spotify') {
     if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return { error: 'Spotify import is not set up yet.', status: 501 };
@@ -164,13 +166,41 @@ async function importNames(env, kind, url) {
     const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${id}&key=${env.YOUTUBE_API_KEY}`);
     if (!r.ok) return { error: 'Could not read that playlist. Is it public?', status: 400 };
     const p = await r.json();
-    return { name: 'YouTube import', items: (p.items || []).map(i => { const s = i.snippet || {}; const [a, ...t] = String(s.title || '').split(' - '); return t.length ? { a, t: t.join(' - ') } : { a: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, ''), t: s.title || '' }; }) };
+    return { name: 'YouTube import', items: (p.items || []).map(i => {
+      const s = i.snippet || {}, vid = ((s.resourceId || {}).videoId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 11);
+      const [a, ...t] = String(s.title || '').split(' - ');
+      const base = t.length ? { a, t: t.join(' - ') } : { a: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, ''), t: s.title || '' };
+      return { ...base, vid, ch: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, '') };
+    }).filter(x => x.t && x.t !== 'Private video' && x.t !== 'Deleted video') };
   }
   return { error: 'Unknown import type.', status: 400 };
 }
 
+async function stripe(env, method, path, form) {
+  const r = await fetch('https://api.stripe.com/v1' + path, { method, headers: { authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) }, body: form ? new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)])) : undefined });
+  return r.json();
+}
+const recordDonation = (env, s) => env.DB.prepare('INSERT OR IGNORE INTO donations(id, user_id, amount, currency, live, t) VALUES (?,?,?,?,?,?)')
+  .bind(s.id, s.client_reference_id || null, s.amount_total, s.currency, s.livemode ? 1 : 0, Date.now()).run();
+// Stripe webhook: check the Stripe-Signature HMAC, then record paid checkouts
+export async function verifyStripeSig(raw, header, secret, now = Date.now()) {
+  const parts = Object.fromEntries(String(header || '').split(',').map(x => x.split('=')).filter(x => x.length === 2));
+  const t = Number(parts.t); if (!t || !parts.v1 || Math.abs(now / 1000 - t) > 300) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${raw}`)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return mac.length === parts.v1.length && [...mac].reduce((d, c, i) => d | (c.charCodeAt(0) ^ parts.v1.charCodeAt(i)), 0) === 0;
+}
+async function stripeHook(req, env) {
+  const raw = await req.text();
+  if (!env.STRIPE_WEBHOOK_SECRET || !(await verifyStripeSig(raw, req.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET))) return json({ error: 'bad signature' }, 400);
+  const ev = JSON.parse(raw);
+  if (ev.type === 'checkout.session.completed' && ev.data.object.payment_status === 'paid') await recordDonation(env, ev.data.object);
+  return json({ ok: true });
+}
+
 async function api(req, env, url, ctx) {
   const p = url.pathname, m = req.method;
+  if (p === '/api/stripe/webhook' && m === 'POST') return stripeHook(req, env);
   if (m !== 'GET') { // stop other sites posting with your cookie
     const o = req.headers.get('origin');
     if (req.headers.get('x-niche') !== '1' || (o && o !== url.origin)) return json({ error: 'forbidden' }, 403);
@@ -178,7 +208,29 @@ async function api(req, env, url, ctx) {
   const body = m === 'GET' || m === 'DELETE' ? {} : await req.json().catch(() => ({}));
   let mm;
 
-  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || '', imports: { spotify: !!(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET), youtube: !!env.YOUTUBE_API_KEY }, mail: env.RESEND_API_KEY ? 'live' : env.TEST_KEY ? 'test' : 'off' });
+  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || '', imports: { spotify: !!(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET), youtube: !!env.YOUTUBE_API_KEY }, mail: env.RESEND_API_KEY ? 'live' : env.TEST_KEY ? 'test' : 'off', donate: env.STRIPE_SECRET_KEY ? (env.STRIPE_SECRET_KEY.startsWith('sk_live_') ? 'live' : 'test') : '' });
+
+  // ---- donations (Stripe Checkout; card data never touches us) ----
+  if (p === '/api/donate' && m === 'POST') {
+    if (!env.STRIPE_SECRET_KEY) return json({ error: 'Donations are not set up yet.' }, 501);
+    const cents = Math.round(Number(body.amount) * 100);
+    if (!(cents >= 100 && cents <= 50000)) return json({ error: 'Pick an amount from $1 to $500.' }, 400);
+    const uid = await session(req, env);
+    const s = await stripe(env, 'POST', '/checkout/sessions', {
+      mode: 'payment', submit_type: 'donate', 'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'usd',
+      'line_items[0][price_data][unit_amount]': cents, 'line_items[0][price_data][product_data][name]': 'Donation to Niche',
+      success_url: `${url.origin}/app/#/donate/thanks/{CHECKOUT_SESSION_ID}`, cancel_url: `${url.origin}/app/#/donate`,
+      ...(uid ? { client_reference_id: uid } : {})
+    });
+    return s.url ? json({ url: s.url }) : json({ error: 'Could not start checkout.' }, 502);
+  }
+  if ((mm = p.match(/^\/api\/donate\/(cs_[A-Za-z0-9_]{10,200})$/)) && m === 'GET') { // confirm after redirect
+    if (!env.STRIPE_SECRET_KEY) return json({ error: 'off' }, 501);
+    const s = await stripe(env, 'GET', '/checkout/sessions/' + mm[1]);
+    if (s.payment_status !== 'paid') return json({ paid: false });
+    await recordDonation(env, s);
+    return json({ paid: true, amount: s.amount_total / 100, currency: s.currency });
+  }
 
   // ---- music (public) ----
   const am = m === 'GET' && p.match(/^\/api\/m\/art\/([a-z0-9]{20,120})\/(480x480|150x150)$/i);
@@ -349,7 +401,7 @@ async function api(req, env, url, ctx) {
     return json({ ok: true });
   }
   if (p === '/api/share' && m === 'POST') { // publish (or update) a read-only copy of a playlist
-    const tracks = (Array.isArray(body.tracks) ? body.tracks : []).slice(0, 500).filter(t => t && TRACK_ID.test(String(t.id)));
+    const tracks = (Array.isArray(body.tracks) ? body.tracks : []).slice(0, 500).filter(t => t && (TRACK_ID.test(String(t.id)) || (/^yt[A-Za-z0-9_-]{11}$/.test(String(t.id)) && t.yt === String(t.id).slice(2))));
     const pl = { name: String(body.name || 'Playlist').slice(0, 80), desc: String(body.desc || '').slice(0, 300), by: String(body.by || '').slice(0, 60), tracks };
     const raw = JSON.stringify(pl); if (raw.length > MAX_DATA) return json({ error: 'too big' }, 413);
     let id = SHARE_ID.test(body.id || '') ? body.id : null;
@@ -368,6 +420,7 @@ async function api(req, env, url, ctx) {
     results.forEach((list, i) => {
       const best = list.map(t => [matchScore(items[i], t), t]).sort((a, b) => b[0] - a[0])[0];
       if (best && best[0] >= 0.6 && !seen.has(best[1].id)) { seen.add(best[1].id); found.push(best[1]); }
+      else if (items[i].vid && items[i].vid.length === 11) found.push(ytTrack(items[i])); // no Audius match: play the video itself via the official YouTube player
     });
     return json({ name: res.name, tracks: found, asked: items.length });
   }
