@@ -20,6 +20,9 @@ const ICONS = {
 const FILLED = new Set(['play', 'pause', 'heart-on']);
 const icon = (n, on) => { const f = FILLED.has(n) || (n === 'heart' && on); return `<svg viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${f ? 0 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n] || ''}"/></svg>`; };
 const paint = (root = document) => $$('i[data-i]', root).forEach(el => { if (el.dataset.p !== el.dataset.i + (el.dataset.on || '')) { el.innerHTML = icon(el.dataset.i, el.dataset.on === '1'); el.dataset.p = el.dataset.i + (el.dataset.on || ''); } });
+const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SUN = SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
+const MOON = SVG('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
 const I = (n, on) => `<i data-i="${n}"${on ? ' data-on="1"' : ''}>${icon(n, on)}</i>`;
 
 // ---------- API ----------
@@ -86,7 +89,12 @@ const toast = (msg, ms = 2600) => { const t = $('#toast'); t.textContent = msg; 
 // ---------- boot ----------
 async function boot() {
   paint();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // a new version took over: reload once so the installed app shows it right away
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('niche:upd')) { sessionStorage.setItem('niche:upd', '1'); location.reload(); } });
+    navigator.serviceWorker.register('/app/sw.js', { scope: '/app/', updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  }
   try { S.cfg = await api('/api/config'); } catch { /* offline: defaults */ }
   if (/id_token=/.test(location.hash)) await finishGoogle();
   try { await loadMe(); } catch (e) { if (e.status === 0) loadOffline(); }
@@ -297,10 +305,12 @@ function viewHome(main) {
   const w = taste(S.data), top = (o, n) => Object.entries(o).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0]);
   const g = top(w.g, 4).length ? top(w.g, 4) : S.data.genres.length ? S.data.genres : topGenres([...S.data.likes, ...S.data.recent]);
   const artists = top(w.a, 3);
-  main.innerHTML = `<div class="view-h"><h1>${greet}</h1></div>${verifyBanner()}<div id="h-pl"></div>
+  const dark = document.documentElement.dataset.theme === 'dark';
+  main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
     <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-recent"></div><div id="h-because"></div><div id="h-genres"></div><div id="h-trend"></div>`;
   bindVerify(main);
-  const put = (id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
+  $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
+  const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
   if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
   if (S.data.recent.length) { S.lists.recent = S.data.recent; put('h-recent', cardRow('Recently played', S.data.recent, 'recent', '#/recent')); }
   getTracks(`/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}`).then(ts => { const l = rankRecs(ts, S.data); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));

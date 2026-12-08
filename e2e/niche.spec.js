@@ -77,6 +77,13 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await nav('home');
   await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-dark.png` });
+  // home theme button flips dark ↔ light
+  await page.click('#theme-btn');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/${info.project.name}-light.png` });
+  await page.click('#theme-btn');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   // donate page: reachable from settings; in Stripe test mode, Donate opens Stripe Checkout
   await nav('settings');
