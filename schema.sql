@@ -10,3 +10,4 @@ CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id, kind);
 CREATE TABLE IF NOT EXISTS shared(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, blob TEXT, t INTEGER);
 CREATE INDEX IF NOT EXISTS shared_user ON shared(user_id);
 CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT, subject TEXT, body TEXT, t INTEGER);
+CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, user_id TEXT, amount INTEGER, currency TEXT, live INTEGER, t INTEGER);

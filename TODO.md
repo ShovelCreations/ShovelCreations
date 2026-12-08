@@ -1,7 +1,7 @@
 # TODO
 
 ## Now
-- Waiting on user: Google redirect URIs, Spotify + YouTube API keys, Resend key + sender domain. Then commit the app.
+- Blocked on user: wrangler login to the Cloudflare account that owns niche-app; Stripe test keys; Google redirect URIs; Spotify + YouTube keys; Resend key + domain. Built (not deployed): taste recs, YouTube IFrame playback, Stripe donate page.
 
 ## Next up
 - Google sign-in e2e once the redirect URIs are added.

@@ -60,3 +60,19 @@ test('Queue: playNext, enqueue, remove, jump', () => {
   assert.equal(q.jump(1).id, 'z');
   const e = new C.Queue(); e.enqueue(tr('only')); assert.equal(e.cur().id, 'only');
 });
+
+test('recs: history changes the ranking', () => {
+  const tr = (id, g, aid) => ({ id, t: id, a: aid, aid, g, tags: [] });
+  const cands = [tr('r1', 'Rock', 'ar'), tr('h1', 'House', 'ah'), tr('j1', 'Jazz', 'aj')];
+  const d = C.emptyData();
+  C.toggleLike(d, tr('x1', 'Jazz', 'aj2'));
+  assert.equal(C.rankRecs(cands, d)[0].id, 'j1');
+  C.pushRecent(d, tr('x2', 'House', 'ah')); C.pushRecent(d, tr('x3', 'House', 'ah'));
+  assert.equal(C.rankRecs(cands, d)[0].id, 'h1');
+  for (const id of ['s1', 's2']) assert.ok(C.noteSkip(d, tr(id, 'House', 'ah'), 0.1));
+  assert.equal(C.rankRecs(cands, d)[0].id, 'j1');
+  assert.equal(C.noteSkip(d, tr('s3', 'Rock', 'ar'), 0.8), false);
+  C.noteSkip(d, cands[0], 0.1); C.noteSkip(d, cands[0], 0.1);
+  assert.ok(!C.rankRecs(cands, d).some(t => t.id === 'r1'));
+  assert.ok(!C.rankRecs([...cands, tr('x1', 'Jazz', 'aj2')], d).some(t => t.id === 'x1'));
+});
