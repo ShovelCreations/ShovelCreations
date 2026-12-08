@@ -1,5 +1,7 @@
 # Score little-known Audius songs for catchiness with MTG Essentia models (ONNX).
-# usage: uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py [N] [MAXPLAYS]
+# models (CC BY-NC-ND 4.0, essentia.upf.edu/models): discogs-effnet-bsdynamic-1 + engagement_regression, approachability_regression,
+#   danceability, mood_party (-discogs-effnet-1) .onnx files in scripts/gems/models/
+# usage:uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py [N] [MAXPLAYS]
 import json, os, subprocess, sys, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, librosa, onnxruntime as ort
