@@ -1,0 +1,40 @@
+# Every 6 hours: score new little-known Audius songs for catchiness and load them into the preview D1 (Hidden bangers rows).
+name: Score new gems
+on:
+  schedule: [{ cron: '17 */6 * * *' }]
+  workflow_dispatch:
+    inputs:
+      count: { description: 'Max new songs to score', default: '200' }
+permissions: { contents: read }
+concurrency: { group: gems, cancel-in-progress: false }
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      D1: npx -y wrangler@4 d1 execute niche-colisten --remote -c wrangler.niche.jsonc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Cache models
+        uses: actions/cache@v4
+        with: { path: scripts/gems/models, key: gems-models-v1 }
+      - name: Download models (MTG Essentia, CC BY-NC-ND 4.0)
+        run: |
+          mkdir -p scripts/gems/models && cd scripts/gems/models
+          b=https://essentia.upf.edu/models
+          for u in feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.onnx classification-heads/engagement/engagement_regression-discogs-effnet-1.onnx \
+                   classification-heads/approachability/approachability_regression-discogs-effnet-1.onnx classification-heads/danceability/danceability-discogs-effnet-1.onnx \
+                   classification-heads/mood_party/mood_party-discogs-effnet-1.onnx; do [ -f "$(basename $u)" ] || curl -sfSO "$b/$u"; done
+      - name: List already-scored songs
+        run: $D --json --command "SELECT id FROM gems" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s)[0].results.map(r=>r.id).join('\n')))" > scored.txt && wc -l scored.txt
+      - name: Score new songs
+        run: GEMS_SKIP=scored.txt uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py ${{ inputs.count || '200' }} 5000
+      - name: Load into D1 and drop old rows
+        run: |
+          if [ -s scripts/gems/gems.sql ]; then $D --file scripts/gems/gems.sql; else echo "no new songs"; fi
+          $D --command "DELETE FROM gems WHERE t < (unixepoch() - 45*86400) * 1000"

@@ -17,10 +17,13 @@ def get(path, **q):
     with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)['data']
 
 def candidates():
-    seen, out = set(), []
-    lists = [get('/tracks/trending/underground', limit=100)]
+    # GEMS_SKIP = file of already-scored ids (one per line), so scheduled runs only score new songs
+    sk = os.environ.get('GEMS_SKIP'); seen = set(open(sk).read().split()) if sk and os.path.exists(sk) else set()
+    out, lists = [], [get('/tracks/trending/underground', limit=100)]
     for g in ['Electronic', 'Hip-Hop/Rap', 'Pop', 'House', 'R&B/Soul', 'Alternative', 'Lo-Fi', 'Trap', 'Rock', 'Latin', 'Ambient', 'Acoustic', 'Jazz', 'Folk']:
-        lists.append(get('/tracks/trending', genre=g, time='month', limit=100))
+        for when in ('week', 'month'):  # week = freshest uploads first
+            try: lists.append(get('/tracks/trending', genre=g, time=when, limit=100))
+            except Exception as e: print('skip list', g, when, e)
     rr = [t for i in range(100) for l in lists if i < len(l) for t in [l[i]]]  # round-robin so every genre gets in
     for t in rr:
         if t['id'] in seen or not t.get('is_streamable', True): continue
