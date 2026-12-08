@@ -1,10 +1,10 @@
 # TODO
 
 ## Now
-- Blocked on user: wrangler login to the Cloudflare account that owns niche-app; Stripe test keys; Google redirect URIs; Spotify + YouTube keys; Resend key + domain. Built (not deployed): taste recs, YouTube IFrame playback, Stripe donate page.
+- Blocked on user: Stripe test keys (skipped); Spotify + YouTube keys; Resend key + domain. Deployed to preview: taste recs, YouTube playback, donate page.
 
 ## Next up
-- Google sign-in e2e once the redirect URIs are added.
+- Google sign-in e2e test (works by hand 2026-12-07).
 - Test install + lock-screen controls on a real Android phone.
 - Native Android build (Play Store internal test).
 - Prod launch on shovelcreations.com (domain waits on GoDaddy SMS code).
