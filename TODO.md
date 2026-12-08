@@ -1,8 +1,8 @@
 # TODO
 
 ## Now
-- Blocked on user: Stripe test keys (skipped); Spotify + YouTube keys; Resend key + domain. Deployed to preview: taste recs, YouTube playback, donate page.
-- Blocked on user: GitHub secret CLOUDFLARE_API_TOKEN (D1 Edit token) so gems.yml can run; then `gh workflow run gems.yml` and check new gems rows.
+- Friends test on preview. Hidden until keys exist: password reset + email confirm (free Resend key + domain), Spotify/YouTube import, donate (Stripe skipped).
+- gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 278 gems on 2026-12-08.
 
 ## Next up
 - Google sign-in e2e test (works by hand 2026-12-07).
