@@ -11,3 +11,4 @@ playwright-report
 screenshots
 scripts/gems/models/
 scripts/gems/gems.json
+scripts/gems/gems.sql
