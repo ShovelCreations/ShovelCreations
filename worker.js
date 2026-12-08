@@ -79,10 +79,12 @@ async function startSession(env, id) {
   return { 'set-cookie': setCookie(tok, 30 * 86400) };
 }
 async function userView(env, id) {
-  const [u, a] = await env.DB.batch([env.DB.prepare('SELECT profile, created FROM users WHERE id=?').bind(id), env.DB.prepare('SELECT verified, pass FROM accounts WHERE user_id=?').bind(id)]);
+  const [u, a, n] = await env.DB.batch([env.DB.prepare('SELECT profile, created FROM users WHERE id=?').bind(id), env.DB.prepare('SELECT verified, pass FROM accounts WHERE user_id=?').bind(id),
+    // member number = real join order (earlier signups, ties broken by id)
+    env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE created < (SELECT created FROM users WHERE id=?1) OR (created = (SELECT created FROM users WHERE id=?1) AND id <= ?1)').bind(id)]);
   const ur = u.results[0]; if (!ur) return null;
   const ar = a.results[0], prof = await open(env, id, ur.profile) || {};
-  return { id, name: prof.name || '', email: prof.email || '', pic: prof.pic || '', created: ur.created, verified: ar ? !!ar.verified : true, hasPassword: !!(ar && ar.pass) };
+  return { id, no: n.results[0].n, name: prof.name || '', email: prof.email || '', pic: prof.pic || '', created: ur.created, verified: ar ? !!ar.verified : true, hasPassword: !!(ar && ar.pass) };
 }
 
 // ---- email: Resend if configured, else a test outbox (only readable with TEST_KEY), else nothing ----
@@ -238,6 +240,14 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/search' && m === 'GET') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 100); if (!q) return json({ tracks: [] });
     return cached(req, ctx, 300, async () => ({ tracks: normList(await audius('/tracks/search', { query: q, limit: 40 })) }));
+  }
+  if (p === '/api/m/gems' && m === 'GET') { // little-known songs scored offline by scripts/gems/score.py
+    const sort = { party: 'party', chill: 'chill' }[url.searchParams.get('sort')] || 'catchy';
+    return cached(req, ctx, 900, async () => {
+      const rs = await env.DB.prepare(`SELECT raw FROM gems ORDER BY ${sort} DESC LIMIT 120`).all(), per = {};
+      const tracks = normList(rs.results.map(r => { try { return JSON.parse(r.raw); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
+      return { tracks: tracks.slice(0, 60) };
+    });
   }
   if (p === '/api/m/trending' && m === 'GET') {
     const genre = (url.searchParams.get('genre') || '').slice(0, 40);
@@ -434,6 +444,8 @@ async function api(req, env, url, ctx) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    // preview only: the root page is the old fake-data demo, so send people to the real app
+    if ((url.pathname === '/' || url.pathname === '/index.html') && url.hostname.endsWith('.workers.dev')) return Response.redirect(url.origin + '/app/', 302);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try { return await api(req, env, url, ctx); } catch (e) { console.log('api error', e && e.stack || e); return json({ error: 'Something went wrong. Try again.' }, 500); }
   }

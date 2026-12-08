@@ -37,6 +37,14 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await expect(page.locator('#toast')).toContainText('Email confirmed');
   await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
 
+  // hidden-gem rows (catchiness-scored, few plays) + their show-all page
+  for (const k of ['gems', 'party', 'chill']) await expect(page.locator(`#h-${k} [data-ctx] .card`).first()).toBeVisible();
+  await expect(page.locator('#h-gems h2')).toContainText('Hidden bangers');
+  await page.locator('#h-gems h2 a').click();
+  await expect(page.locator('#main h1')).toHaveText('Hidden bangers');
+  await expect(page.locator('#lt .tr, #lt > *').first()).toBeVisible();
+  await page.goBack();
+
   // play a track
   await page.locator('#h-made [data-ctx] .card').first().click();
   await expect(page.locator('#mini')).toBeVisible();
@@ -57,6 +65,7 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
 
   // sign out, then back in: data must come back from the server
   await nav('settings');
+  await expect(page.locator('#set-no')).toHaveText(/^Member #\d+$/);
   await page.click('#signout');
   await expect(page.locator('#auth-go')).toBeVisible();
   await expect(page.locator('#auth-go')).toBeVisible();

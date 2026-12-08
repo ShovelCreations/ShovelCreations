@@ -139,7 +139,7 @@ function route() {
   show('shell'); closeNp();
   $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist'].includes(name) ? 'library' : name || 'home')));
   const main = $('#main'); main.scrollTop = 0;
-  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate };
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems };
   (views[name] || viewHome)(main, arg);
   renderSidePl();
   paint();
@@ -307,7 +307,7 @@ function viewHome(main) {
   const artists = top(w.a, 3);
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-recent"></div><div id="h-because"></div><div id="h-genres"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-gems"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
@@ -320,6 +320,21 @@ function viewHome(main) {
     put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
   });
   getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending on Niche', ts, 'trend', '#/genre/')); }).catch(() => {});
+  for (const [k, sort] of [['gems', 'catchy'], ['party', 'party'], ['chill', 'chill']]) {
+    getTracks('/api/m/gems?sort=' + sort).then(ts => { const l = rankRecs(ts, S.data, 20); S.lists[k] = l; put('h-' + k, cardRow(GEMS[sort].title, l, k, '#/gems/' + sort)); }).catch(() => {});
+  }
+}
+// little-known songs scored for catchiness by an open music model (scripts/gems/score.py)
+const GEMS = {
+  catchy: { title: 'Hidden bangers', sub: 'Catchy songs with few plays yet', hue: 330 },
+  party: { title: 'Party picks', sub: 'Underground songs made to dance to', hue: 20 },
+  chill: { title: 'Chill finds', sub: 'Easy, calm songs few people know yet', hue: 200 }
+};
+function viewGems(main, sort) {
+  const k = GEMS[sort] ? sort : 'catchy', m = GEMS[k];
+  main.innerHTML = '<div class="spin"></div>';
+  getTracks('/api/m/gems?sort=' + k).then(ts => listView(main, { title: m.title, sub: m.sub, tracks: ts, ctx: 'gems:' + k, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${m.hue} 70% 45%),hsl(${(m.hue + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
+    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
 }
 
 let searchT = 0;
@@ -427,7 +442,7 @@ function viewSettings(main) {
   const u = S.user, th = localStorage.getItem('niche:theme') || 'system';
   main.innerHTML = `<div class="view-h"><h1>Settings</h1></div>
     <section class="set-sec"><h2>Account</h2>
-      <div class="set-row"><span><b id="set-name">${esc(u.name)}</b><br><small class="muted">${esc(u.email)}</small></span><button class="chip" id="set-rename">${I('edit')}Change name</button></div>
+      <div class="set-row"><span><b id="set-name">${esc(u.name)}</b><br><small class="muted">${esc(u.email)}</small>${u.no ? `<br><small class="muted" id="set-no">Member #${u.no}</small>` : ''}</span><button class="chip" id="set-rename">${I('edit')}Change name</button></div>
       <div class="set-row"><span>Email ${u.verified ? '<span class="ok">confirmed</span>' : '<span class="muted">not confirmed</span>'}</span>${u.verified ? '' : '<button class="chip" id="vb-resend">Resend email</button>'}</div>
       ${u.hasPassword ? '' : '<div class="set-row"><span class="muted">You sign in with Google. To add a password, use "Forgot password" on the sign-in screen.</span></div>'}
     </section>

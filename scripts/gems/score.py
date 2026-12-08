@@ -66,9 +66,18 @@ def main():
     for t, y in zip(c, ys):
         if len(y) < 16000 * 20: print('skip (no audio):', t['title']); continue
         s = score(y)
-        res.append({'id': t['id'], 'title': t['title'], 'artist': t['user']['name'], 'genre': t.get('genre'), 'plays': t.get('play_count', 0), **s})
+        s['party_mix'] = round(100 * (s['danceability'] + s['party']) / 2, 1)
+        s['chill'] = round(100 * max(0, min(1, s['approachability'])) * (1 - s['party']), 1)
+        res.append({'id': t['id'], 'title': t['title'], 'artist': t['user']['name'], 'genre': t.get('genre'), 'plays': t.get('play_count', 0), **s, 'raw': t})
     res.sort(key=lambda r: -r['catchy'])
     json.dump(res, open(os.path.join(D, 'gems.json'), 'w'), indent=1)
+    q = lambda v: "'" + str(v).replace("'", "''") + "'"
+    keep = ('id', 'title', 'user', 'artwork', 'duration', 'genre', 'mood', 'tags', 'is_streamable')
+    with open(os.path.join(D, 'gems.sql'), 'w', encoding='utf-8') as f:
+        for r in res:
+            raw = json.dumps({k: r['raw'].get(k) for k in keep if k in r['raw']}, ensure_ascii=False)
+            f.write(f"INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES({q(r['id'])},{q(raw)},{q(r['genre'] or '')},{r['catchy']},{r['party_mix']},{r['chill']},{int(r['plays'])},{int(__import__('time').time() * 1000)});\n")
+    print(f'wrote gems.sql ({len(res)} rows); load: npx wrangler d1 execute niche-colisten --remote -c wrangler.niche.jsonc --file scripts/gems/gems.sql')
     print(f"\n{'catchy':>6} {'eng':>5} {'appr':>5} {'dance':>5} {'party':>5} {'plays':>6}  song")
     for r in res: print(f"{r['catchy']:6.1f} {r['engagement']:5.2f} {r['approachability']:5.2f} {r['danceability']:5.2f} {r['party']:5.2f} {r['plays']:6}  {r['title'][:45]} - {r['artist'][:20]} [{r['genre']}]")
 
