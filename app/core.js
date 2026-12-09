@@ -166,3 +166,21 @@ export function newArtists(tracks, d, n = 12, skip = new Set()) {
 // mood chips for search: the listener's own top moods first, then the rest (Audius mood names)
 export const MOODS = ['Peaceful', 'Upbeat', 'Energizing', 'Romantic', 'Melancholy', 'Easygoing', 'Fiery', 'Cool', 'Sentimental', 'Empowering', 'Aggressive', 'Brooding', 'Sensual', 'Yearning', 'Tender', 'Excited', 'Gritty', 'Defiant', 'Sophisticated', 'Stirring', 'Rowdy', 'Serious'];
 export const moodChips = (d, n = 12) => [...new Set([...topKeys(taste(d).m, 3).filter(m => MOODS.includes(m)), ...MOODS])].slice(0, n);
+// onboarding taste test, one clip at a time. answers = [{ t, love }]. Never one artist twice.
+// After a love: another song of that mood + genre (max 3 per mood). Otherwise: a mood not tried yet, taking turns between genres.
+export function nextTaste(tracks, genres = [], answers = []) {
+  const shown = new Set(answers.map(a => a.t.id)), artists = new Set(answers.map(a => a.t.aid)), tried = new Set(answers.map(a => a.t.m));
+  const per = m => answers.filter(a => a.t.m === m).length, free = tracks.filter(t => t.aid && !shown.has(t.id) && !artists.has(t.aid));
+  const last = answers[answers.length - 1];
+  if (last && last.love && last.t.m && per(last.t.m) < 3) { const t = free.find(x => x.m === last.t.m && x.g === last.t.g) || free.find(x => x.m === last.t.m); if (t) return t; }
+  const gs = genres.length ? genres : [null], g = gs[answers.length % gs.length], fresh = x => x.m && !tried.has(x.m);
+  return free.find(x => fresh(x) && (!g || x.g === g)) || free.find(fresh) || free.find(x => answers.some(a => a.love && a.t.m === x.m) && per(x.m) < 3) || free[0] || null;
+}
+// run the whole test with a judge (tests + eval): returns the answers in order
+export function tasteTest(tracks, genres, n = 10, love = () => false) {
+  const answers = [];
+  for (let t; answers.length < n && (t = nextTaste(tracks, genres, answers));) answers.push({ t, love: !!love(t) });
+  return answers;
+}
+// apply the answers: love = like, pass = a skip (teaches what to avoid)
+export function applyTaste(d, answers) { for (const a of answers.slice().reverse()) a.love ? isLiked(d, a.t.id) || toggleLike(d, a.t) : noteSkip(d, a.t, 0); return d; }

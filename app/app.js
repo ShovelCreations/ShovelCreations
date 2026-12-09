@@ -1,5 +1,5 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
-import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS } from './core.js';
+import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste } from './core.js';
 import { YtAudio } from './yt.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
@@ -242,7 +242,7 @@ function onboard(step = 'start', ctx = {}) {
     el.innerHTML = `<div class="ob-wrap"><div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
       <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Bring a playlist you already love, or tell us what you're into.</p>
       <div class="ob-choices"><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">${S.cfg.imports.spotify || S.cfg.imports.youtube ? 'From ' + [S.cfg.imports.spotify && 'Spotify', S.cfg.imports.youtube && 'YouTube'].filter(Boolean).join(', ') + ', or a list of songs.' : 'Paste a list of songs you love.'}</span></button>
-      <button class="ob-choice" id="ob-genres">${I('spark')}<b>Pick genres and songs</b><span class="muted">Choose a few styles, then tap songs you like.</span></button></div>
+      <button class="ob-choice" id="ob-genres">${I('spark')}<b>Take the taste test</b><span class="muted">Pick a few styles, then love or pass on 10 short clips.</span></button></div>
       <p><button class="link" id="ob-skip">Skip for now</button></p></div>`;
     $('#ob-import').onclick = () => onboard('import'); $('#ob-genres').onclick = () => onboard('genres');
     $('#ob-skip').onclick = () => finish();
@@ -255,16 +255,37 @@ function onboard(step = 'start', ctx = {}) {
     $$('[data-g]', el).forEach(b => b.onclick = () => { const g = b.dataset.g; sel.has(g) ? sel.delete(g) : sel.add(g); b.setAttribute('aria-pressed', sel.has(g)); $('#ob-next').disabled = !sel.size; });
     $('#ob-next').onclick = () => onboard('songs', { genres: [...sel] });
   } else if (step === 'songs') {
-    const picked = new Map();
-    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Tap songs you like</h1><p class="muted">Pick 3 or more. Tap the art to hear a bit.</p><div class="pick-grid" id="pg"><div class="spin"></div></div></div>
-      <div class="ob-bar"><button class="btn" id="ob-done" disabled>Pick 3 more</button></div>`;
-    $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => onboard('genres');
-    const upd = () => { const n = picked.size, b = $('#ob-done'); b.disabled = n < 3; b.textContent = n < 3 ? `Pick ${3 - n} more` : `Done (${n})`; };
+    // taste test: one short clip at a time, love it or pass; the next clip adapts to the answers (core nextTaste)
+    const N = 10, answers = [], clip = new Audio(); let pool = [], cur = null, stopAt = 0;
+    el.innerHTML = `<div class="ob-wrap tt"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Love it or pass?</h1><p class="muted" id="tt-n">Listen to a bit of each song.</p>
+      <div class="tt-card" id="tt-card"><div class="spin"></div></div>
+      <div class="tt-btns"><button class="tt-b" id="tt-pass" disabled>${I('x')}Pass</button><button class="tt-b love" id="tt-love" disabled>${I('heart')}Love it</button></div>
+      <p class="tt-end"><button class="link" id="tt-done" hidden>Finish now</button></p></div>`;
+    $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => { clip.pause(); onboard('genres'); };
+    const done = () => {
+      clip.pause(); clip.removeAttribute('src');
+      applyTaste(S.data, answers);
+      answers.filter(a => a.love).forEach(a => api('/api/listen', { method: 'POST', body: { song: 'au:' + a.t.id, w: 1 } }).catch(() => {}));
+      finish({ genres: ctx.genres });
+    };
+    const show = () => {
+      cur = answers.length < N ? nextTaste(pool, ctx.genres, answers) : null;
+      if (!cur) return done();
+      $('#tt-n').textContent = `${answers.length + 1} of ${N}`;
+      $('#tt-card').innerHTML = `<button class="tt-art" id="tt-art" aria-label="Pause or play the clip"><img src="${esc(cur.art)}" alt=""><span class="tt-pp">${I('pause')}</span></button><b>${esc(cur.t)}</b><small>${esc(cur.a)}</small><span class="tt-tags">${esc([cur.m, cur.g].filter(Boolean).join(' · '))}</span><div class="tt-bar"><i id="tt-prog"></i></div>`;
+      $('#tt-done').hidden = answers.length < 3;
+      clip.src = STREAM(cur.id); stopAt = 0; clip.play().catch(() => {});
+      $('#tt-art').onclick = () => { clip.paused ? clip.play().catch(() => {}) : clip.pause(); };
+    };
+    clip.onloadedmetadata = () => { const d = clip.duration || 0; if (d > 40) clip.currentTime = Math.min(d * 0.35, d - 20); stopAt = clip.currentTime + 15; };
+    clip.ontimeupdate = () => { const p = $('#tt-prog'); if (!stopAt) return; if (p) p.style.width = Math.min(100, 100 - (stopAt - clip.currentTime) / 15 * 100) + '%'; if (clip.currentTime >= stopAt) clip.pause(); };
+    clip.onplay = clip.onpause = () => { const pp = $('.tt-pp', el); if (pp) pp.innerHTML = I(clip.paused ? 'play' : 'pause'); };
+    const answer = love => { if (!cur) return; answers.push({ t: cur, love }); show(); };
+    $('#tt-love').onclick = () => answer(true); $('#tt-pass').onclick = () => answer(false); $('#tt-done').onclick = done;
     getTracks('/api/m/recs?g=' + encodeURIComponent(ctx.genres.join(','))).then(ts => {
-      $('#pg').innerHTML = ts.slice(0, 36).map((t, i) => `<button class="pick" aria-pressed="false" data-k="${i}"><img src="${esc(t.art)}" alt="" loading="lazy"><span class="tick">${I('check')}</span><b>${esc(t.t)}</b><small>${esc(t.a)}</small></button>`).join('') || '<p class="empty">No songs found. Go back and try other genres.</p>';
-      $$('.pick', el).forEach(b => b.onclick = () => { const t = ts[b.dataset.k]; picked.has(t.id) ? picked.delete(t.id) : picked.set(t.id, t); b.setAttribute('aria-pressed', picked.has(t.id)); upd(); });
-    }).catch(e => { $('#pg').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
-    $('#ob-done').onclick = () => { const ts = [...picked.values()]; ts.reverse().forEach(t => toggleLike(S.data, t)); ts.forEach(t => api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: 1 } }).catch(() => {})); finish({ genres: ctx.genres }); };
+      pool = ts; if (!ts.length) { $('#tt-card').innerHTML = '<p class="empty">No songs found. Go back and try other genres.</p>'; return; }
+      $('#tt-love').disabled = $('#tt-pass').disabled = false; show();
+    }).catch(e => { $('#tt-card').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
   } else if (step === 'import') {
     const im = S.cfg.imports || {}, kind = im[ctx.kind] ? ctx.kind : im.spotify ? 'spotify' : im.youtube ? 'youtube' : 'text';
     const tab = (k, label) => k === 'text' || im[k] ? `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>` : '';

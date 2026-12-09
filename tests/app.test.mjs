@@ -155,3 +155,19 @@ test('moodChips: own top moods first, all real Audius moods, no repeats', () => 
   C.toggleLike(d, { id: 'x', aid: 'a', g: 'Jazz', m: 'Brooding', tags: [] });
   const c = C.moodChips(d); assert.equal(c[0], 'Brooding'); assert.equal(new Set(c).size, c.length); assert.ok(c.every(m => C.MOODS.includes(m)));
 });
+
+test('tasteTest: spreads moods, takes turns between genres, one song per artist', () => {
+  const t = (id, g, m, aid) => ({ id, g, m, aid });
+  const pool = [t('1', 'Jazz', 'Cool', 'a'), t('2', 'Jazz', 'Cool', 'b'), t('3', 'Jazz', 'Cool', 'a'), t('4', 'Rock', 'Fiery', 'c'), t('5', 'Jazz', 'Peaceful', 'd'), t('6', 'Rock', 'Fiery', 'e'), t('7', 'Rock', 'Gritty', 'f'), t('8', 'Jazz', 'Romantic', 'g')];
+  const ids = C.tasteTest(pool, ['Jazz', 'Rock'], 5).map(a => a.t.id);
+  assert.deepEqual(ids, ['1', '4', '5', '7', '8'], 'no loves: a new mood each time, genres take turns');
+  const all = C.tasteTest(pool, ['Jazz', 'Rock'], 20);
+  assert.equal(new Set(all.map(a => a.t.aid)).size, all.length);
+  assert.equal(all.length, 7);
+  assert.deepEqual(C.tasteTest([], ['Jazz']), []);
+  const loveCool = C.tasteTest(pool, ['Jazz', 'Rock'], 3, x => x.m === 'Cool').map(a => a.t.id);
+  assert.deepEqual(loveCool, ['1', '2', '5'], 'after a love comes another song of that mood by a new artist');
+  const d = C.applyTaste(C.emptyData(), [{ t: { ...pool[0], tags: [] }, love: true }, { t: { ...pool[3], tags: [] }, love: false }]);
+  assert.deepEqual(d.likes.map(x => x.id), ['1']); assert.equal(d.skips['4'].n, 1);
+  assert.ok(C.taste(d).m.Cool > 0 && C.taste(d).m.Fiery < 0);
+});

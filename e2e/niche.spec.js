@@ -24,15 +24,24 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   expect(r.status()).toBe(200);
   const link = (await r.json()).mail.body.match(/https?:\/\/\S+#\/verify\/[\w-]+/)[0];
 
-  // onboarding: genres → songs
+  // onboarding: genres → taste test (10 real clips, love or pass, one artist each)
   await page.click('#ob-genres');
   await page.locator('[data-g]').nth(0).click();
   await page.locator('[data-g]').nth(1).click();
   await page.click('#ob-next');
-  await expect(page.locator('#pg .pick').nth(5)).toBeVisible();
-  for (let i = 0; i < 3; i++) await page.locator('#pg .pick').nth(i).click();
-  await expect(page.locator('#ob-done')).toHaveText('Done (3)');
-  await page.click('#ob-done');
+  await expect(page.locator('#tt-n')).toHaveText('1 of 10');
+  await expect(page.locator('#tt-done')).toBeHidden();
+  const seen = [];
+  for (let i = 0; i < 10; i++) {
+    await expect(page.locator('#tt-n')).toHaveText(`${i + 1} of 10`);
+    const card = page.locator('#tt-card');
+    await expect(card.locator('img')).toHaveAttribute('src', /\S/);
+    seen.push(await card.locator('small').textContent());
+    if (i === 3) { await expect(page.locator('#tt-done')).toBeVisible(); await page.screenshot({ path: info.outputPath('taste.png') }); }
+    await page.click(i % 3 === 0 ? '#tt-love' : '#tt-pass'); // loves 4 of 10
+  }
+  expect(new Set(seen).size).toBe(10);
+  await expect(page).toHaveURL(/#\/home/);
 
   // feed
   await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();

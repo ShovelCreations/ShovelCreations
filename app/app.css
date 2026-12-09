@@ -72,6 +72,22 @@ i[data-i] svg{width:100%;height:100%}
 .genres .chip{height:44px;padding:0 18px;font-size:15px}
 .ob-bar{position:fixed;left:0;right:0;bottom:0;padding:14px 20px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);display:flex;justify-content:center;gap:12px}
 .ob-bar .btn{min-width:200px}
+.tt{max-width:420px;text-align:center}
+.tt h1{margin-top:12px}
+.tt-card{display:flex;flex-direction:column;align-items:center;min-height:300px;margin:14px 0 18px}
+.tt-art{position:relative;width:min(300px,70vw,38vh);aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--bg3)}
+.tt-art img{width:100%;height:100%;object-fit:cover;display:block}
+.tt-pp{position:absolute;right:10px;bottom:10px;width:40px;height:40px;border-radius:50%;background:#000a;color:#fff;display:grid;place-items:center}
+.tt-card b{margin-top:14px;font-size:18px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-card small{color:var(--tx2);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-tags{margin-top:6px;font-size:13px;color:var(--tx2)}
+.tt-bar{width:min(300px,70vw);height:4px;border-radius:2px;background:var(--bg3);margin-top:12px;overflow:hidden}
+.tt-bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s linear}
+.tt-btns{display:flex;gap:14px;justify-content:center}
+.tt-b{flex:1;max-width:180px;height:56px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:16px;background:var(--bg3)}
+.tt-b.love{background:var(--acc);color:#140804}
+.tt-b:disabled{opacity:.5}
+.tt-end{min-height:40px}
 .pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:18px 0}
 .pick{position:relative;text-align:left}
 .pick img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:var(--bg3);display:block}
