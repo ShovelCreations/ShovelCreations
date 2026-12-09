@@ -57,6 +57,27 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await expect(page.locator('#lt .tr, #lt > *').first()).toBeVisible();
   await page.goBack();
 
+  // Dig: gems catalog by vibe + style, every artist small; then an artist page with real follower count
+  await nav('dig');
+  await expect(page.locator('#main h1')).toHaveText('Dig');
+  await expect(page.locator('#lt .tr').nth(2)).toBeVisible();
+  const style = page.locator('#dig-g .chip').nth(1), styleName = (await style.textContent()).replace(/\s*\d+\s*$/, '').trim();
+  await style.click();
+  await expect(page.locator('#dig-g .chip[aria-pressed=true]')).toContainText(styleName);
+  await page.locator('#dig-v .chip').nth(1).click();
+  await expect(page.locator('#dig-v .chip[aria-pressed=true]')).toHaveText('Party picks');
+  await expect(page.locator('#dig-g .chip[aria-pressed=true]')).toContainText(styleName);
+  await expect(page.locator('#lt .tr').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/${info.project.name}-dig.png` });
+  await page.locator('#lt [data-menu="0"]').click();
+  await page.locator('#sheet').getByText('Go to artist').click();
+  await expect(page.locator('#ar-stats')).toContainText(/\d follower/);
+  const followers = Number((await page.locator('#ar-stats .chip').first().textContent()).replace(/\D/g, ''));
+  expect(followers).toBeLessThanOrEqual(100000);
+  await expect(page.locator('#lt .tr').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/${info.project.name}-artist.png` });
+  await nav('home');
+
   // discovery: "New artists for you" (one real song per unheard artist) + search mood chips → mood mix
   await expect(page.locator('#h-new h2')).toHaveText('New artists for you');
   const newCards = page.locator('#h-new [data-ctx] .card');

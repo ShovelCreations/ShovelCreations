@@ -34,5 +34,9 @@ jobs:
       - name: Score new songs
         run: GEMS_SKIP=scored.txt uv run --no-project --python 3.12 --with onnxruntime --with numpy --with librosa python scripts/gems/score.py ${{ inputs.count || '200' }} 5000
       - name: Load into the app
-        run: |
-          curl -sfS -X POST -H "x-gems-key: $GEMS_KEY" -H 'x-niche: 1' -H 'content-type: application/json' --data-binary @scripts/gems/gems-load.json "$APP/api/gems/load"
+        run: | # the endpoint takes 500 rows per call
+          n=$(jq '.rows | length' scripts/gems/gems-load.json)
+          for ((i=0; i<n; i+=400)); do
+            jq -c "{rows: .rows[$i:$((i+400))]}" scripts/gems/gems-load.json > chunk.json
+            curl -sfS -X POST -H "x-gems-key: $GEMS_KEY" -H 'x-niche: 1' -H 'content-type: application/json' --data-binary @chunk.json "$APP/api/gems/load"; echo
+          done

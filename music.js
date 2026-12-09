@@ -17,7 +17,8 @@ export function normTrack(t) {
   return {
     id: String(t.id), t: String(t.title).slice(0, 200), a: String((t.user && t.user.name) || 'Unknown').slice(0, 120),
     aid: String((t.user && t.user.id) || ''), art: artUrl(t.artwork), d: Number(t.duration) || 0,
-    g: t.genre || '', m: t.mood || '', tags: String(t.tags || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 6)
+    g: t.genre || '', m: t.mood || '', tags: String(t.tags || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 6),
+    p: Number(t.play_count) || 0, f: Number(t.user && t.user.follower_count) || 0
   };
 }
 export const normList = arr => {
@@ -25,6 +26,10 @@ export const normList = arr => {
   for (const x of arr || []) { const n = normTrack(x); if (n && !seen.has(n.id)) { seen.add(n.id); out.push(n); } }
   return out;
 };
+// the niche rule: no artist over 100k followers, no song over 1M plays, in any discovery feed or the gems catalog
+export const NICHE = { followers: 100000, plays: 1000000 };
+export const isNiche = t => !!t && (t.p || 0) <= NICHE.plays && (t.f || 0) <= NICHE.followers;
+export const nicheList = arr => normList(arr).filter(isNiche);
 export const streamUrl = id => `${API}/tracks/${encodeURIComponent(id)}/stream?app_name=${APP}`;
 
 // radio: same artist + same genre/mood + matching tags, seed first, no repeats, artists spread out

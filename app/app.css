@@ -34,6 +34,14 @@ i[data-i] svg{width:100%;height:100%}
 .chip i{width:18px;height:18px}
 .chip[aria-pressed=true],.chip.on{background:var(--tx);color:var(--bg)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.dig-sub{margin:-8px 0 16px;max-width:60ch}
+.dig-v{margin-bottom:12px}
+.dig-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 0 18px;padding-bottom:2px}
+.dig-g .chip{flex:none;text-decoration:none}.dig-g small{font-weight:500}
+.dig-v .chip{text-decoration:none}
+.dig-a{display:flex;align-items:center;gap:14px;margin:0 0 12px}
+.artist-stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.early{background:var(--acc);color:#fff}
 .field{display:block;margin:0 0 12px}
 .field span{display:block;font-size:13px;color:var(--tx2);margin:0 0 6px;font-weight:600}
 .field input,.field textarea,.search-box input{width:100%;height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);outline:0}

@@ -10,6 +10,9 @@ D = os.path.dirname(os.path.abspath(__file__)); M = os.path.join(D, 'models')
 API, APP, UA = 'https://api.audius.co/v1', 'niche', 'niche-gems/1.0'
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 MAXPLAYS = int(sys.argv[2]) if len(sys.argv) > 2 else 3000
+MAXFOLLOWERS = 100000
+GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic',
+          'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin', 'Deep House', 'Tech House', 'Trance', 'Hyperpop', 'Soul', 'Reggae', 'Metal', 'Punk']
 
 def get(path, **q):
     q['app_name'] = APP
@@ -19,16 +22,21 @@ def get(path, **q):
 def candidates():
     # GEMS_SKIP = file of already-scored ids (one per line), so scheduled runs only score new songs
     sk = os.environ.get('GEMS_SKIP'); seen = set(open(sk).read().split()) if sk and os.path.exists(sk) else set()
-    out, lists = [], [get('/tracks/trending/underground', limit=100)]
-    for g in ['Electronic', 'Hip-Hop/Rap', 'Pop', 'House', 'R&B/Soul', 'Alternative', 'Lo-Fi', 'Trap', 'Rock', 'Latin', 'Ambient', 'Acoustic', 'Jazz', 'Folk']:
-        for when in ('week', 'month'):  # week = freshest uploads first
-            try: lists.append(get('/tracks/trending', genre=g, time=when, limit=100))
-            except Exception as e: print('skip list', g, when, e)
+    out, lists = [], []
+    def add(path, **q):
+        try: lists.append(get(path, **q))
+        except Exception as e: print('skip list', path, q, e)
+    for off in (0, 100, 200): add('/tracks/trending/underground', limit=100, offset=off)
+    for g in GENRES:
+        for when in ('week', 'month', 'year'):  # week = freshest uploads first
+            add('/tracks/trending', genre=g, time=when, limit=100)
+        add('/tracks/search', genre=g, sort_method='recent', limit=100)  # brand-new uploads, often 0 plays yet
     rr = [t for i in range(100) for l in lists if i < len(l) for t in [l[i]]]  # round-robin so every genre gets in
     for t in rr:
-        if t['id'] in seen or not t.get('is_streamable', True): continue
+        if t['id'] in seen or not t.get('is_streamable', True) or t.get('is_stream_gated'): continue
         seen.add(t['id'])
-        if t.get('play_count', 0) <= MAXPLAYS and 90 <= t.get('duration', 0) <= 480: out.append(t)
+        small = (t.get('user') or {}).get('follower_count', 0) <= MAXFOLLOWERS  # niche rule: small artists only
+        if small and t.get('play_count', 0) <= MAXPLAYS and 90 <= t.get('duration', 0) <= 480: out.append(t)
     return out
 
 # MusiCNN-style input used by discogs-effnet: 16 kHz, 512/256 frames, 96 Slaney mel bands, log10(1 + 10000x)

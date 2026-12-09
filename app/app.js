@@ -162,7 +162,7 @@ function route() {
   show('shell'); closeNp();
   $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist'].includes(name) ? 'library' : name || 'home')));
   const main = $('#main'); main.scrollTop = 0;
-  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood };
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig };
   (views[name] || viewHome)(main, arg);
   renderSidePl();
   paint();
@@ -364,6 +364,7 @@ function viewHome(main) {
   clearTimeout(viewHome.t); viewHome.t = setTimeout(() => { // while idle, fetch the NEXT open's mix (another rotation) so it shows instantly then
     const r = (ROT + 1 + Math.floor(Math.random() * 11)) % 12, urls = [recs + r, ...g.slice(0, 2).map(gurl), '/api/m/trending', ...['catchy', 'party', 'chill'].map(s => '/api/m/gems?sort=' + s)];
     if (seeds.length) urls.push('/api/m/radio/' + seeds[r % seeds.length]);
+    try { localStorage.setItem('niche:pre', JSON.stringify({ recs, seeds, urls: g.slice(0, 2).map(gurl), r })); } catch { /* full */ } // no snapshot next time? that rotation is still warm in the server cache
     Promise.all(urls.map(u => fetch(u, { headers: { accept: 'application/json' } }).then(x => x.ok ? x.text() : Promise.reject(x.status)))).then(bodies => {
       if (!S.user || S.user.id !== uid) return;
       try { localStorage.setItem('niche:next', JSON.stringify({ uid, t: Date.now(), r, res: Object.fromEntries(urls.map((u, i) => [u, bodies[i]])) })); } catch { /* full */ }
@@ -392,6 +393,26 @@ function viewGems(main, sort) {
   main.innerHTML = '<div class="spin"></div>';
   getTracks('/api/m/gems?sort=' + k).then(ts => listView(main, { title: m.title, sub: m.sub, tracks: ts, ctx: 'gems:' + k, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${m.hue} 70% 45%),hsl(${(m.hue + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
     .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+}
+
+// Dig: browse the scored gems catalog by style and vibe (#/dig/<vibe>/<genre>)
+function viewDig(main, arg) {
+  const [s0, ...gp] = String(arg || '').split('/'), sort = GEMS[s0] ? s0 : 'catchy';
+  const g = gp.length ? gp.join('/') : (recsQuery(S.data).g[0] || ''), href = (s, x) => `#/dig/${s}/${encodeURIComponent(x)}`;
+  main.innerHTML = `<div class="view-h"><h1>Dig</h1></div><p class="muted dig-sub">Hidden gems from small artists, scored for catchiness. Every artist here has under 100k followers.</p>
+    <div class="chips dig-v" id="dig-v">${Object.entries(GEMS).map(([k, m]) => `<a class="chip" aria-pressed="${k === sort}" href="${href(k, g)}">${esc(m.title)}</a>`).join('')}</div>
+    <div class="chips dig-g" id="dig-g"></div><div id="dig-list"><div class="spin"></div></div>`;
+  api('/api/m/gems/genres').then(j => {
+    const gs = j.genres || [], el = $('#dig-g', main); if (!el) return;
+    el.innerHTML = [`<a class="chip" aria-pressed="${!g}" href="${href(sort, '')}">All</a>`, ...gs.map(x => `<a class="chip" aria-pressed="${x.g === g}" href="${href(sort, x.g)}">${esc(x.g)} <small class="muted">${x.n}</small></a>`)].join('');
+  }).catch(() => {});
+  const list = $('#dig-list', main), ctx = `dig:${sort}:${g}`;
+  getTracks(`/api/m/gems?sort=${sort}${g ? '&g=' + encodeURIComponent(g) : ''}`).then(ts => {
+    if (!list.isConnected) return;
+    list.innerHTML = ts.length ? `<div class="actions dig-a"><button class="btn" id="dig-play">${I('play')}Play all</button><span class="muted">${songs(ts.length)}</span></div><div class="tracks" id="lt">${ts.map((t, i) => trRow(t, i)).join('')}</div>`
+      : `<p class="empty">No gems in ${esc(g)} yet. New songs are scored every 6 hours.</p>`;
+    bindTracks(list, ts, ctx); const b = $('#dig-play', list); if (b) b.onclick = () => playList(ts, 0, ctx);
+  }).catch(e => { list.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
 }
 
 // songs for one mood, in the listener's top genre (all genres when there is none)
@@ -440,7 +461,11 @@ function viewGenre(main, g) {
 }
 function viewArtist(main, aid) {
   main.innerHTML = '<div class="spin"></div>';
-  getTracks('/api/m/artist/' + encodeURIComponent(aid)).then(ts => listView(main, { title: ts[0] ? ts[0].a : 'Artist', sub: 'Artist', tracks: ts, ctx: 'artist:' + aid }))
+  api('/api/m/artist/' + encodeURIComponent(aid)).then(j => {
+    const ts = j.tracks || [], ar = j.artist, num = x => Number(x).toLocaleString('en-US'), plays = ts.reduce((s, t) => s + (t.p || 0), 0);
+    const stats = ar ? `<div class="artist-stats" id="ar-stats"><span class="chip">${num(ar.f)} follower${ar.f === 1 ? '' : 's'}</span><span class="chip">${num(plays)} plays</span>${ar.loc ? `<span class="chip">${esc(ar.loc)}</span>` : ''}${ar.f < 1000 ? '<span class="chip early" id="ar-early">You found them early</span>' : ''}</div>` : '';
+    listView(main, { title: (ar && ar.name) || (ts[0] ? ts[0].a : 'Artist'), sub: ar && ar.f <= 100000 ? 'Small artist' : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: stats });
+  })
     .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
 }
 function viewRadio(main, id) {

@@ -11,9 +11,8 @@ const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
   await p.fill('input[name=name]', 'Bench'); await p.fill('input[name=email]', `bench+${Date.now()}@example.com`); await p.fill('input[name=password]', 'benchpass123');
   await p.click('#auth-go'); await p.click('#ob-genres');
   await p.locator('[data-g]').nth(0).click(); await p.locator('[data-g]').nth(1).click(); await p.click('#ob-next');
-  await p.locator('#pg .pick').nth(5).waitFor();
-  for (let i = 0; i < 3; i++) await p.locator('#pg .pick').nth(i).click();
-  await p.click('#ob-done'); await p.locator('#h-made [data-ctx] .card').first().waitFor({ timeout: 60000 });
+  for (let i = 0; i < 4; i++) { await p.locator('#tt-love:not([disabled])').waitFor(); await p.click(i % 2 ? '#tt-pass' : '#tt-love'); } // taste test: answer 4 clips
+  await p.click('#tt-done'); await p.locator('#h-made [data-ctx] .card').first().waitFor({ timeout: 60000 });
   await p.waitForFunction(() => localStorage.getItem('niche:next'), null, { timeout: 30000 }).catch(() => console.log('no next-mix snapshot'));
   const state = await setup.storageState();
   const noNext = JSON.parse(JSON.stringify(state)); for (const o of noNext.origins) o.localStorage = o.localStorage.filter(x => x.name !== 'niche:next');

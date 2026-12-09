@@ -14,10 +14,10 @@
 (function(){var w=window,P=w.__pre={},r=Math.floor(Math.random()*12),go=function(u){if(P[u])return;P[u]=fetch(u,{credentials:'same-origin',headers:{accept:'application/json'}});P[u].catch(function(){})};
 if(/id_token=/.test(location.hash))return;go('/api/config');go('/api/me');
 try{var lu=JSON.parse(localStorage.getItem('niche:lastuser')||'null');if(!lu)return;
-var n=JSON.parse(localStorage.getItem('niche:next')||'null');localStorage.removeItem('niche:next');
+var n=JSON.parse(localStorage.getItem('niche:next')||'null');localStorage.removeItem('niche:next');var h=JSON.parse(localStorage.getItem('niche:pre')||'null');if(h&&h.r>=0&&h.r<12)r=h.r;
 if(n&&n.uid===lu.id&&Date.now()-n.t<864e5){r=n.r;Object.keys(n.res).forEach(function(u){P[u]=Promise.resolve(new Response(n.res[u],{status:200,headers:{'content-type':'application/json'}}))})}
 w.__rot=r;['catchy','party','chill'].forEach(function(s){go('/api/m/gems?sort='+s)});go('/api/m/trending');
-var h=JSON.parse(localStorage.getItem('niche:pre')||'null');if(!h)return;go(h.recs+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/'+h.seeds[r%Math.min(5,h.seeds.length)])}catch(e){}})();
+if(!h)return;go(h.recs+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/'+h.seeds[r%Math.min(5,h.seeds.length)])}catch(e){}})();
 </script>
 <link rel="stylesheet" href="/app/app.css">
 <link rel="modulepreload" href="/app/app.js"><link rel="modulepreload" href="/app/core.js"><link rel="modulepreload" href="/app/yt.js">
@@ -41,6 +41,7 @@ var h=JSON.parse(localStorage.getItem('niche:pre')||'null');if(!h)return;go(h.re
     <div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
     <a href="#/home" data-nav="home"><i data-i="home"></i><span>Home</span></a>
     <a href="#/search" data-nav="search"><i data-i="search"></i><span>Search</span></a>
+    <a href="#/dig" data-nav="dig"><i data-i="spark"></i><span>Dig</span></a>
     <a href="#/library" data-nav="library"><i data-i="library"></i><span>Library</span></a>
     <a href="#/settings" data-nav="settings"><i data-i="gear"></i><span>Settings</span></a>
     <div class="side-pl" id="side-pl"></div>

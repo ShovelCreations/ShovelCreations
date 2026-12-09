@@ -11,4 +11,8 @@ CREATE TABLE IF NOT EXISTS shared(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bl
 CREATE INDEX IF NOT EXISTS shared_user ON shared(user_id);
 CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT, subject TEXT, body TEXT, t INTEGER);
 CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, user_id TEXT, amount INTEGER, currency TEXT, live INTEGER, t INTEGER);
-CREATE TABLE IF NOT EXISTS gems(id TEXT PRIMARY KEY, raw TEXT NOT NULL, genre TEXT, catchy REAL, party REAL, chill REAL, plays INTEGER, t INTEGER);
+CREATE TABLE IF NOT EXISTS gems(id TEXT PRIMARY KEY, raw TEXT NOT NULL, genre TEXT, catchy REAL, party REAL, chill REAL, plays INTEGER, t INTEGER, j TEXT, f INTEGER);
+-- older DBs (2026-12-09): ALTER TABLE gems ADD COLUMN j TEXT; ALTER TABLE gems ADD COLUMN f INTEGER;
+CREATE INDEX IF NOT EXISTS gems_catchy ON gems(genre, catchy);
+CREATE INDEX IF NOT EXISTS gems_party ON gems(genre, party);
+CREATE INDEX IF NOT EXISTS gems_chill ON gems(genre, chill);

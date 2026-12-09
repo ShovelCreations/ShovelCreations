@@ -3,7 +3,7 @@
 // SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY (imports). Vars: GOOGLE_CLIENT_ID. D1: DB.
 // Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
-import { audius, normList, normTrack, mixRadio, parseLines } from './music.js';
+import { audius, normList, nicheList, normTrack, mixRadio, parseLines, NICHE } from './music.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
 const TRACK_ID = /^[A-Za-z0-9]{1,20}$/, SHARE_ID = /^[a-z0-9]{10}$/;
@@ -136,8 +136,17 @@ async function artProxy(req, ctx, cid, size, hosts) {
   }
   return new Response(ART_PH, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=300' } });
 }
+// gems keep a slim track JSON (j) and follower count (f), filled once at load, so reads skip the full Audius blobs (they were slow and CPU-heavy)
+const GEM_FILL = `UPDATE gems SET f = COALESCE(json_extract(raw,'$.user.follower_count'),0), j = json_object('id',id,'title',json_extract(raw,'$.title'),'duration',json_extract(raw,'$.duration'),'genre',genre,'mood',json_extract(raw,'$.mood'),
+  'tags',json_extract(raw,'$.tags'),'play_count',plays,'artwork',json(json_extract(raw,'$.artwork')),'user',json_object('id',json_extract(raw,'$.user.id'),'name',json_extract(raw,'$.user.name'),'follower_count',json_extract(raw,'$.user.follower_count'))) WHERE j IS NULL AND json_valid(raw)`;
+const GEM_SQL = `SELECT j FROM gems WHERE j IS NOT NULL AND plays <= ${NICHE.plays} AND f <= ${NICHE.followers}`;
+async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
+  const col = { party: 'party', chill: 'chill' }[sort] || 'catchy', per = {};
+  const rs = await env.DB.prepare(`${GEM_SQL}${genres.length ? ` AND genre IN (${genres.map(() => '?').join(',')})` : ''} ORDER BY ${col} DESC LIMIT ? OFFSET ?`).bind(...genres, limit, offset).all();
+  return nicheList(rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
+}
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '4'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '5'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -244,16 +253,15 @@ async function api(req, env, url, ctx) {
     return cached(req, ctx, 300, async () => ({ tracks: normList(await audius('/tracks/search', { query: q, limit: 40 })) }));
   }
   if (p === '/api/m/gems' && m === 'GET') { // little-known songs scored offline by scripts/gems/score.py
-    const sort = { party: 'party', chill: 'chill' }[url.searchParams.get('sort')] || 'catchy';
-    return cached(req, ctx, 900, async () => {
-      const rs = await env.DB.prepare(`SELECT raw FROM gems ORDER BY ${sort} DESC LIMIT 400`).all(), per = {};
-      const tracks = normList(rs.results.map(r => { try { return JSON.parse(r.raw); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
-      return { tracks: tracks.slice(0, 200) };
-    });
+    const g = (url.searchParams.get('g') || '').slice(0, 40);
+    return cached(req, ctx, 900, async () => ({ tracks: (await gemTracks(env, url.searchParams.get('sort'), g ? [g] : [], g ? 200 : 260)).slice(0, 200) }));
+  }
+  if (p === '/api/m/gems/genres' && m === 'GET') { // Dig screen chips: genres in the gems catalog, biggest first
+    return cached(req, ctx, 900, async () => ({ genres: (await env.DB.prepare("SELECT genre g, COUNT(*) n FROM gems WHERE genre != '' GROUP BY genre HAVING n >= 5 ORDER BY n DESC").all()).results }));
   }
   if (p === '/api/m/trending' && m === 'GET') {
     const genre = (url.searchParams.get('genre') || '').slice(0, 40);
-    return cached(req, ctx, 900, async () => ({ tracks: normList(await audius('/tracks/trending', { genre, time: 'week', limit: 40 })) }));
+    return cached(req, ctx, 900, async () => ({ tracks: nicheList(await audius('/tracks/trending', { genre, time: 'week', limit: 40 })) }));
   }
   if (p === '/api/m/mood' && m === 'GET') { // songs that fit one mood, popular + new, in the listener's genre when given
     const mood = url.searchParams.get('m') || '', genre = (url.searchParams.get('g') || '').slice(0, 40);
@@ -262,12 +270,15 @@ async function api(req, env, url, ctx) {
       const q = { mood, ...(genre ? { genre } : {}) };
       const [pop, fresh] = await Promise.all([audius('/tracks/search', { ...q, limit: 30, sort_method: 'popular' }).catch(() => []), audius('/tracks/search', { ...q, limit: 20, sort_method: 'recent' }).catch(() => [])]);
       const seen = new Set(), out = [];
-      for (const t of [...normList(pop), ...normList(fresh)]) if (t.m === mood && !seen.has(t.id)) { seen.add(t.id); out.push(t); }
+      for (const t of [...nicheList(pop), ...nicheList(fresh)]) if (t.m === mood && !seen.has(t.id)) { seen.add(t.id); out.push(t); }
       return { tracks: out };
     });
   }
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
-  if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => ({ tracks: normList(await audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' })) }));
+  if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
+    const [ts, u] = await Promise.all([audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' }), audius('/users/' + mm[1]).catch(() => null)]);
+    return { tracks: normList(ts), artist: u ? { name: String(u.name || '').slice(0, 120), f: Number(u.follower_count) || 0, n: Number(u.track_count) || 0, loc: String(u.location || '').slice(0, 60) } : null };
+  });
   if ((mm = p.match(/^\/api\/m\/radio\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') {
     return cached(req, ctx, 900, async () => {
       const seed = normTrack(await audius('/tracks/' + mm[1])); if (!seed) return { tracks: [] };
@@ -275,7 +286,7 @@ async function api(req, env, url, ctx) {
         seed.aid ? audius(`/users/${seed.aid}/tracks`, { limit: 20, sort: 'plays' }).catch(() => []) : [],
         audius('/tracks/trending', { genre: seed.g, limit: 50 }).catch(() => []),
         audius('/tracks/search', { query: seed.tags[0] || seed.m || seed.g, limit: 30 }).catch(() => [])]);
-      return { tracks: mixRadio(seed, [normList(byArtist), normList(inGenre), normList(byTag)]) };
+      return { tracks: mixRadio(seed, [nicheList(byArtist), nicheList(inGenre), nicheList(byTag)]) };
     });
   }
   if (p === '/api/m/recs' && m === 'GET') {
@@ -291,8 +302,10 @@ async function api(req, env, url, ctx) {
       // taste-shaped shelf: popular + brand-new songs in the listener's best genres AND moods (new uploads = new artists to discover)
       const moody = gs.slice(0, 2).flatMap((g, gi) => ms.slice(0, gi ? 1 : 2).flatMap(mood => [soft('/tracks/search', { genre: g, mood, limit: 35, offset: 35 * (r % 4), sort_method: 'popular' }),
         soft('/tracks/search', { genre: g, mood, limit: 20, offset: 20 * (r % 3), sort_method: 'recent' })]));
-      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' }))]);
-      const norm = lists.map(normList), out = [], seen = new Set();
+      // last list: scored hidden gems in the listener's genres from D1 (already slim and niche-checked)
+      const gems = gs.length ? gemTracks(env, ['catchy', 'party', 'chill'][r % 3], gs.slice(0, 2), 30, 15 * (r % 4)).catch(() => []) : [];
+      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems]);
+      const norm = lists.map((l, i) => i === lists.length - 1 ? l : nicheList(l)), out = [], seen = new Set();
       for (let i = 0; out.length < 250 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
       return { tracks: out, ...(failed ? { _ttl: 60 } : {}) };
     });
@@ -306,11 +319,13 @@ async function api(req, env, url, ctx) {
     if (!env.GEMS_KEY || k.length !== env.GEMS_KEY.length || await sha256(k) !== await sha256(env.GEMS_KEY)) return json({ error: 'not found' }, 404);
     if (p === '/api/gems/ids' && m === 'GET') return json({ ids: (await env.DB.prepare('SELECT id FROM gems').all()).results.map(r => r.id) });
     if (p === '/api/gems/load' && m === 'POST') {
-      const now = Date.now(), rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && TRACK_ID.test(String(r.id)) && r.raw).slice(0, 500);
+      const small = r => (Number(r.plays) || 0) <= NICHE.plays && (Number(r.raw.user && r.raw.user.follower_count) || 0) <= NICHE.followers;
+      const now = Date.now(), rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && TRACK_ID.test(String(r.id)) && r.raw && typeof r.raw === 'object' && small(r)).slice(0, 500);
       const n = x => Math.max(0, Math.min(100, Number(x) || 0));
       const st = env.DB.prepare('INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES(?,?,?,?,?,?,?,?)');
       if (rows.length) await env.DB.batch(rows.map(r => st.bind(String(r.id), JSON.stringify(r.raw).slice(0, 8000), String(r.genre || '').slice(0, 40), n(r.catchy), n(r.party), n(r.chill), Math.max(0, r.plays | 0), now)));
       await env.DB.prepare('DELETE FROM gems WHERE t < ?').bind(now - 45 * DAY).run();
+      await env.DB.prepare(GEM_FILL).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
     }
     return json({ error: 'not found' }, 404);
