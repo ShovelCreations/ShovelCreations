@@ -77,6 +77,27 @@ test('recs: history changes the ranking', () => {
   assert.ok(!C.rankRecs([...cands, tr('x1', 'Jazz', 'aj2')], d).some(t => t.id === 'x1'));
 });
 
+test('recs follow taste: liked genres and artists rise, skipped ones drop', () => {
+  const tr = (id, g, aid) => ({ id, t: id, a: aid, aid, g, tags: [] });
+  const pool = [tr('p1', 'Pop', 'ap'), tr('r1', 'Rock', 'ar'), tr('j1', 'Jazz', 'aj'), tr('j2', 'Jazz', 'aj9'), tr('h1', 'House', 'ah')];
+  const d = C.emptyData(), ids = () => C.rankRecs(pool, d).map(t => t.id);
+  assert.equal(ids()[0], 'p1');
+  C.toggleLike(d, tr('l1', 'Jazz', 'aj'));
+  assert.deepEqual(ids().slice(0, 2), ['j1', 'j2']);
+  C.toggleLike(d, tr('l2', 'Rock', 'aj9')); C.toggleLike(d, tr('l3', 'Rock', 'aj9'));
+  assert.equal(ids()[0], 'j2');
+  for (const id of ['s1', 's2', 's3']) C.noteSkip(d, tr(id, 'Jazz', 'aj9'), 0.05);
+  assert.equal(ids()[0], 'r1');
+  assert.equal(ids().at(-1), 'j2');
+});
+
+test('recs never put one artist twice in a row when another fits', () => {
+  const tr = (id, aid) => ({ id, t: id, a: aid, aid, g: 'Jazz', tags: [] });
+  const d = C.emptyData(); C.toggleLike(d, tr('l', 'A'));
+  const ids = C.rankRecs([tr('a1', 'A'), tr('a2', 'A'), tr('a3', 'A'), tr('b1', 'B'), tr('c1', 'C')], d).map(t => t.id);
+  assert.deepEqual(ids, ['a1', 'b1', 'a2', 'c1', 'a3']);
+});
+
 test('rankRecs opts: fresh pushes down heard songs, jitter changes order', () => {
   const ts = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => tr(id, 'Jazz', 'ar' + i));
   const d = { likes: [], skips: {}, recent: [{ id: 'a' }] };

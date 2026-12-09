@@ -13,6 +13,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-08: Production pass: home 836→428ms (Pixel 7, scripts/bench.cjs), taste tests, artist spread, 62 test users purged (/api/test/purge), e2e cleans up.
 - 2026-12-08: gems.yml Action scores only new Audius songs every 6h into D1 (bffed2d).
 - 2026-12-07: Hidden bangers / Party picks / Chill finds rows, real member number (bd7f245).
 - 2026-12-06: Niche music app at /app/ (auth, onboarding, player, playlists, PWA) on preview niche-app; build/lint/36 unit/4 e2e pass.

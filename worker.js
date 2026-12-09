@@ -303,6 +303,19 @@ async function api(req, env, url, ctx) {
     await env.DB.prepare('DELETE FROM outbox WHERE t<?').bind(Date.now() - DAY).run();
     return json({ mail: row || null });
   }
+  if (p === '/api/test/purge' && (m === 'GET' || m === 'POST')) { // TEST_KEY only: GET lists, POST deletes users whose email is @example.com (reserved, never real)
+    const k = req.headers.get('x-test-key') || '';
+    if (!env.TEST_KEY || k.length !== env.TEST_KEY.length || await sha256(k) !== await sha256(env.TEST_KEY)) return json({ error: 'not found' }, 404);
+    const all = (await env.DB.prepare('SELECT id, profile FROM users').all()).results, ids = [];
+    for (const u of all) { const pr = await open(env, u.id, u.profile).catch(() => null); if (/@example\.com$/i.test((pr && pr.email) || '')) ids.push(u.id); }
+    const orphan = 'SELECT COUNT(*) AS n FROM sessions WHERE user_id NOT IN (SELECT id FROM users)';
+    if (m === 'POST') {
+      for (const id of ids) await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id', 'donations WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(id)));
+      await env.DB.batch([env.DB.prepare("DELETE FROM outbox WHERE to_addr LIKE '%@example.com'"), env.DB.prepare('DELETE FROM sessions WHERE user_id NOT IN (SELECT id FROM users)'),
+        env.DB.prepare('DELETE FROM userdata WHERE user_id NOT IN (SELECT id FROM users)'), env.DB.prepare('DELETE FROM accounts WHERE user_id NOT IN (SELECT id FROM users)')]);
+    }
+    return json({ users: all.length, test: ids.length, deleted: m === 'POST' ? ids.length : 0, orphanSessions: (await env.DB.prepare(orphan).first()).n });
+  }
 
   // ---- email + password auth ----
   if (p === '/api/auth/signup' && m === 'POST') {
@@ -405,8 +418,8 @@ async function api(req, env, url, ctx) {
   if (!uid && p === '/api/me' && m === 'GET') return json({ user: null }); // signed out is a normal state, not an error
   if (!uid) return json({ error: 'sign in first' }, 401);
   if (p === '/api/me' && m === 'GET') {
-    const user = await userView(env, uid); if (!user) return json({ error: 'sign in first' }, 401);
-    const dr = await env.DB.prepare('SELECT blob, v, t FROM userdata WHERE user_id=?').bind(uid).first();
+    const [user, dr] = await Promise.all([userView(env, uid), env.DB.prepare('SELECT blob, v, t FROM userdata WHERE user_id=?').bind(uid).first()]); // one round trip, not two
+    if (!user) return json({ error: 'sign in first' }, 401);
     return json({ user, data: dr ? await open(env, uid, dr.blob) : null, v: dr ? dr.v : 0, t: dr ? dr.t : 0 });
   }
   if (p === '/api/me/data' && m === 'PUT') {

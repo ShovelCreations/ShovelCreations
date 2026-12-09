@@ -53,7 +53,7 @@ export function parseLines(text, max = 100) {
 export async function audius(path, params = {}) {
   const u = new URL(API + path);
   for (const [k, v] of Object.entries({ ...params, app_name: APP })) if (v !== undefined && v !== '') u.searchParams.set(k, v);
-  const r = await fetch(u, { headers: { accept: 'application/json' } });
+  const r = await fetch(u, { headers: { accept: 'application/json' }, cf: { cacheTtl: path.includes('/search') ? 300 : 900, cacheEverything: true } }); // edge-cache Audius so other users/rotations reuse it
   if (!r.ok) throw new Error('audius ' + r.status);
   return (await r.json()).data;
 }

@@ -9,7 +9,18 @@
 <link rel="manifest" href="/app/manifest.webmanifest">
 <link rel="icon" href="/app/icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=2">
+<script>/* before the CSS (a script after a stylesheet waits for it): start the first requests now, in parallel with app.js, which picks them up by URL.
+   niche:next = the mix app.js fetched while idle last visit, so home shows without waiting on the network. */
+(function(){var w=window,P=w.__pre={},r=Math.floor(Math.random()*12),go=function(u){if(P[u])return;P[u]=fetch(u,{credentials:'same-origin',headers:{accept:'application/json'}});P[u].catch(function(){})};
+if(/id_token=/.test(location.hash))return;go('/api/config');go('/api/me');
+try{var lu=JSON.parse(localStorage.getItem('niche:lastuser')||'null');if(!lu)return;
+var n=JSON.parse(localStorage.getItem('niche:next')||'null');localStorage.removeItem('niche:next');
+if(n&&n.uid===lu.id&&Date.now()-n.t<864e5){r=n.r;Object.keys(n.res).forEach(function(u){P[u]=Promise.resolve(new Response(n.res[u],{status:200,headers:{'content-type':'application/json'}}))})}
+w.__rot=r;['catchy','party','chill'].forEach(function(s){go('/api/m/gems?sort='+s)});go('/api/m/trending');
+var h=JSON.parse(localStorage.getItem('niche:pre')||'null');if(!h)return;go(h.recs+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/'+h.seeds[r%Math.min(5,h.seeds.length)])}catch(e){}})();
+</script>
 <link rel="stylesheet" href="/app/app.css">
+<link rel="modulepreload" href="/app/app.js"><link rel="modulepreload" href="/app/core.js"><link rel="modulepreload" href="/app/yt.js">
 <script>try{var t=localStorage.getItem('niche:theme')||'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):t}catch(e){}</script>
 </head>
 <body>

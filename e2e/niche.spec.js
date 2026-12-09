@@ -1,5 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
+// clean up: delete the account this test signed in with (no-op when signed out)
+test.afterEach(async ({ page }) => { await page.request.delete('/api/me', { headers: { 'x-niche': '1' } }).catch(() => {}); });
+
 test('sign up → onboarding → feed → play → playlist → sign out/in', async ({ page, request }, info) => {
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -103,6 +106,15 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   } else await expect(page.locator('#set-donate')).toHaveCount(0);
   if (cfg.mail !== 'live') await expect(page.locator('#main')).not.toContainText('Resend email');
   await expect(page.locator('#main')).not.toContainText(/coming soon|Lyrics|Forgot password/);
+
+  // no fake counts on any screen; the member number matches the server
+  const me = (await (await page.request.get('/api/me')).json()).user;
+  for (const r of ['home', 'search', 'library', 'liked', 'recent', 'settings', 'gems/catchy', 'gems/party', 'gems/chill', 'welcome']) {
+    await page.goto('/app/#/' + r); await page.waitForTimeout(600);
+    const txt = await page.locator('body').innerText();
+    expect(txt, r).not.toMatch(/\b\d[\d,.]*\s*[kKM]?\+?\s*(members|users|listeners|people|fans|downloads|streams)\b/i);
+    for (const n of txt.matchAll(/member\s*#?\s*([\d,]+)/gi)) expect(Number(n[1].replace(/,/g, '')), r).toBe(me.no);
+  }
 
   expect(errors, errors.join('\n')).toEqual([]);
 });

@@ -56,6 +56,12 @@ export function rankRecs(tracks, d, max = 40, opts = {}) {
   const list = tracks.filter(t => !liked.has(t.id) && !((sk[t.id] || {}).n >= 2)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 - (heard.has(t.id) ? 3 : 0) + (j ? rnd() * j : 0) }));
   list.sort((x, y) => y.s - x.s);
   for (const { t } of list) { if (out.length >= max) break; per[t.aid] = (per[t.aid] || 0) + 1; if (per[t.aid] <= 3) out.push(t); }
+  return spread(out);
+}
+// keep order, but never the same artist twice in a row when another choice exists
+export function spread(ts) {
+  const rest = ts.slice(), out = [];
+  while (rest.length) { const last = out.length ? out[out.length - 1].aid : null, i = rest.findIndex(t => t.aid !== last); out.push(rest.splice(i < 0 ? 0 : i, 1)[0]); }
   return out;
 }
 export const topGenres =(tracks, n = 3) => Object.entries(tracks.reduce((m, t) => (t.g && (m[t.g] = (m[t.g] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);

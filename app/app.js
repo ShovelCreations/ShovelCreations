@@ -29,8 +29,9 @@ const I = (n, on) => `<i data-i="${n}"${on ? ' data-on="1"' : ''}>${icon(n, on)}
 async function api(path, opts = {}) {
   const init = { method: opts.method || 'GET', headers: { accept: 'application/json' }, credentials: 'same-origin' };
   if (init.method !== 'GET') { init.headers['x-niche'] = '1'; init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(opts.body || {}); }
-  let r;
-  try { r = await fetch(path, init); } catch { throw Object.assign(new Error('You look offline. Check your connection.'), { status: 0 }); }
+  let r; const pre = init.method === 'GET' && window.__pre && window.__pre[path]; // started early by index.html
+  if (pre) delete window.__pre[path];
+  try { r = await (pre || fetch(path, init)); } catch { throw Object.assign(new Error('You look offline. Check your connection.'), { status: 0 }); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { status: r.status, body: j });
   return j;
@@ -95,20 +96,41 @@ async function boot() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('niche:upd')) { sessionStorage.setItem('niche:upd', '1'); location.reload(); } });
     navigator.serviceWorker.register('/app/sw.js', { scope: '/app/', updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
-  try { S.cfg = await api('/api/config'); } catch { /* offline: defaults */ }
+  const cfg = api('/api/config').catch(() => null), me = /id_token=/.test(location.hash) ? null : api('/api/me').catch(e => e); // both at once
+  S.cfg = (await cfg) || S.cfg;
+  const show = () => { $('#boot').hidden = true; window.addEventListener('hashchange', route); route(); };
+  if (me && loadLocal()) { // signed in on this device before: show the saved library now, confirm the account in the background
+    show();
+    const t0 = S.data.t || 0, ver = S.ver;
+    me.then(async got => {
+      if (got instanceof Error && got.status !== 401) return; // offline or server hiccup: keep the saved copy
+      await loadMe(Promise.resolve(got));
+      if (!S.user) return signedOut();
+      if ((S.data.t || 0) !== t0 || S.ver !== ver) route(); // changed on another device
+    });
+    return;
+  }
   if (/id_token=/.test(location.hash)) await finishGoogle();
-  try { await loadMe(); } catch (e) { if (e.status === 0) loadOffline(); }
-  $('#boot').hidden = true;
-  window.addEventListener('hashchange', route);
-  route();
+  try { await loadMe(me); } catch (e) { if (e.status === 0) loadOffline(); }
+  show();
 }
-async function loadMe() {
-  const me = await api('/api/me').catch(e => { if (e.status === 401) return null; throw e; });
+function loadLocal() {
+  try {
+    const u = JSON.parse(localStorage.getItem('niche:lastuser') || 'null'); if (!u || !u.id) return false;
+    const l = JSON.parse(localStorage.getItem('niche:data:' + u.id) || 'null'); if (!l || !l.data) return false;
+    S.user = u; S.data = fixData(l.data); S.ver = l.ver || 0; return true;
+  } catch { return false; }
+}
+async function loadMe(early) {
+  const got = early ? await early : await api('/api/me').catch(e => e);
+  if (got instanceof Error && got.status !== 401) throw got;
+  const me = got instanceof Error ? null : got;
   if (!me || !me.user) { S.user = null; return; }
-  S.user = me.user;
+  S.user = me.user; localStorage.setItem('niche:lastuser', JSON.stringify(me.user));
   let local = null; try { local = JSON.parse(localStorage.getItem(localKey()) || 'null'); } catch { /* bad json */ }
   S.data = fixData(me.data);
-  if (local && local.data && (local.data.t || 0) > (S.data.t || 0)) { S.data = mergeData(local.data, me.data); S.ver = me.v; save(); } else S.ver = me.v;
+  if (local && local.data && (local.data.t || 0) > (S.data.t || 0)) { S.data = mergeData(local.data, me.data); S.ver = me.v; save(); }
+  else { S.ver = me.v; try { localStorage.setItem(localKey(), JSON.stringify({ data: S.data, ver: S.ver })); } catch { /* full */ } } // keep the saved copy current for the instant start
 }
 function loadOffline() {
   const last = localStorage.getItem('niche:lastuser'); if (!last) return;
@@ -120,7 +142,8 @@ function signedIn(user, fresh) {
 }
 function signedOut() {
   audio.stop(); Q.set([]); S.user = null; S.data = emptyData(); S.ver = 0;
-  localStorage.removeItem('niche:lastuser'); $('#mini').hidden = true; $('#shell').classList.remove('playing'); closeNp();
+  for (const k of ['niche:lastuser', 'niche:pre', 'niche:next']) localStorage.removeItem(k);
+  $('#mini').hidden = true; $('#shell').classList.remove('playing'); closeNp();
   location.hash = '#/signin'; route();
 }
 
@@ -301,7 +324,7 @@ function verifyBanner() {
 function bindVerify(main) { const b = $('#vb-resend', main); if (b) b.onclick = async () => { b.disabled = true; try { const r = await api('/api/auth/resend', { method: 'POST' }); toast(r.ok ? 'Sent. Check your inbox.' : 'Email sending is not set up yet.'); } catch (e) { toast(e.message); } }; }
 
 // new mix each app open: rotation picks a different server slice, jitter reshuffles close scores, fresh pushes down songs just heard
-const ROT = Math.floor(Math.random() * 12), MIX = { fresh: true, jitter: 2.5 };
+const ROT = window.__rot ?? Math.floor(Math.random() * 12), MIX = { fresh: true, jitter: 2.5 };
 function viewHome(main) {
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const w = taste(S.data), top = (o, n) => Object.entries(o).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0]);
@@ -315,10 +338,21 @@ function viewHome(main) {
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
   if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
   if (S.data.recent.length) { S.lists.recent = S.data.recent; put('h-recent', cardRow('Recently played', S.data.recent, 'recent', '#/recent')); }
-  getTracks(`/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}&r=${ROT}`).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));
+  const recs = `/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}&r=`, gurl = x => '/api/m/trending?genre=' + encodeURIComponent(x);
+  const seeds = S.data.likes.slice(0, 5).map(t => t.id), uid = S.user && S.user.id;
+  try { localStorage.setItem('niche:pre', JSON.stringify({ recs, seeds, urls: g.slice(0, 2).map(gurl) })); } catch { /* full */ } // index.html prefetches these on the next open
+  clearTimeout(viewHome.t); viewHome.t = setTimeout(() => { // while idle, fetch the NEXT open's mix (another rotation) so it shows instantly then
+    const r = (ROT + 1 + Math.floor(Math.random() * 11)) % 12, urls = [recs + r, ...g.slice(0, 2).map(gurl), '/api/m/trending', ...['catchy', 'party', 'chill'].map(s => '/api/m/gems?sort=' + s)];
+    if (seeds.length) urls.push('/api/m/radio/' + seeds[r % seeds.length]);
+    Promise.all(urls.map(u => fetch(u, { headers: { accept: 'application/json' } }).then(x => x.ok ? x.text() : Promise.reject(x.status)))).then(bodies => {
+      if (!S.user || S.user.id !== uid) return;
+      try { localStorage.setItem('niche:next', JSON.stringify({ uid, t: Date.now(), r, res: Object.fromEntries(urls.map((u, i) => [u, bodies[i]])) })); } catch { /* full */ }
+    }).catch(() => {});
+  }, 4000);
+  getTracks(recs + ROT).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));
   const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];
   if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
-  Promise.all(g.slice(0, 2).map(x => getTracks('/api/m/trending?genre=' + encodeURIComponent(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
+  Promise.all(g.slice(0, 2).map(x => getTracks(gurl(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
     put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
   });
   getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending now', ts, 'trend', '#/genre/')); }).catch(() => {});
