@@ -13,6 +13,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-08: Better recs (scripts/evalrecs.mjs): hit@10 round 30 0.195→0.8, new artists 0.21→0.53, overlap 0.45; mood taste, full plays, discovery slots, New artists row, mood chips (/api/m/mood).
 - 2026-12-08: Production pass: home 836→428ms (Pixel 7, scripts/bench.cjs), taste tests, artist spread, 62 test users purged (/api/test/purge), e2e cleans up.
 - 2026-12-08: gems.yml Action scores only new Audius songs every 6h into D1 (bffed2d).
 - 2026-12-07: Hidden bangers / Party picks / Chill finds rows, real member number (bd7f245).

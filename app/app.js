@@ -1,5 +1,5 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
-import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, rankRecs, taste } from './core.js';
+import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS } from './core.js';
 import { YtAudio } from './yt.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
@@ -162,7 +162,7 @@ function route() {
   show('shell'); closeNp();
   $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist'].includes(name) ? 'library' : name || 'home')));
   const main = $('#main'); main.scrollTop = 0;
-  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems };
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood };
   (views[name] || viewHome)(main, arg);
   renderSidePl();
   paint();
@@ -324,21 +324,20 @@ function verifyBanner() {
 function bindVerify(main) { const b = $('#vb-resend', main); if (b) b.onclick = async () => { b.disabled = true; try { const r = await api('/api/auth/resend', { method: 'POST' }); toast(r.ok ? 'Sent. Check your inbox.' : 'Email sending is not set up yet.'); } catch (e) { toast(e.message); } }; }
 
 // new mix each app open: rotation picks a different server slice, jitter reshuffles close scores, fresh pushes down songs just heard
-const ROT = window.__rot ?? Math.floor(Math.random() * 12), MIX = { fresh: true, jitter: 2.5 };
+const ROT = window.__rot ?? Math.floor(Math.random() * 12);
 function viewHome(main) {
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-  const w = taste(S.data), top = (o, n) => Object.entries(o).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0]);
-  const g = top(w.g, 4).length ? top(w.g, 4) : S.data.genres.length ? S.data.genres : topGenres([...S.data.likes, ...S.data.recent]);
-  const artists = top(w.a, 3);
+  const q = recsQuery(S.data); if (!q.g.length) q.g = topGenres([...S.data.likes, ...S.data.recent]);
+  const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-gems"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-gems"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
   if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
   if (S.data.recent.length) { S.lists.recent = S.data.recent; put('h-recent', cardRow('Recently played', S.data.recent, 'recent', '#/recent')); }
-  const recs = `/api/m/recs?g=${encodeURIComponent(g.join(','))}&a=${artists.join(',')}&r=`, gurl = x => '/api/m/trending?genre=' + encodeURIComponent(x);
+  const recs = recsUrl(q, ''), gurl = x => '/api/m/trending?genre=' + encodeURIComponent(x);
   const seeds = S.data.likes.slice(0, 5).map(t => t.id), uid = S.user && S.user.id;
   try { localStorage.setItem('niche:pre', JSON.stringify({ recs, seeds, urls: g.slice(0, 2).map(gurl) })); } catch { /* full */ } // index.html prefetches these on the next open
   clearTimeout(viewHome.t); viewHome.t = setTimeout(() => { // while idle, fetch the NEXT open's mix (another rotation) so it shows instantly then
@@ -349,7 +348,8 @@ function viewHome(main) {
       try { localStorage.setItem('niche:next', JSON.stringify({ uid, t: Date.now(), r, res: Object.fromEntries(urls.map((u, i) => [u, bodies[i]])) })); } catch { /* full */ }
     }).catch(() => {});
   }, 4000);
-  getTracks(recs + ROT).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made')); }).catch(() => put('h-made', ''));
+  getTracks(recs + ROT).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made'));
+    const n = newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); }).catch(() => put('h-made', ''));
   const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];
   if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
   Promise.all(g.slice(0, 2).map(x => getTracks(gurl(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
@@ -373,12 +373,20 @@ function viewGems(main, sort) {
     .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
 }
 
+// songs for one mood, in the listener's top genre (all genres when there is none)
+function viewMood(main, mood) {
+  const m = MOODS.includes(mood) ? mood : MOODS[0], g = recsQuery(S.data).g[0] || '';
+  main.innerHTML = '<div class="spin"></div>';
+  getTracks(`/api/m/mood?m=${m}${g ? '&g=' + encodeURIComponent(g) : ''}`).then(ts => listView(main, { title: `${m} songs`, sub: g ? `Mood mix in ${g}` : 'Mood mix', tracks: ts, ctx: 'mood:' + m, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(m)} 70% 45%),hsl(${(hue(m) + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
+    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+}
+
 let searchT = 0;
 function viewSearch(main) {
   const q0 = sessionStorage.getItem('niche:q') || '';
   main.innerHTML = `<div class="view-h"><h1>Search</h1></div><form class="search-box" role="search" id="sf">${I('search')}<input id="q" type="search" placeholder="Songs, artists, moods" autocomplete="off" value="${esc(q0)}" aria-label="Search"></form><div id="sr"></div>`;
   const sr = $('#sr', main), inp = $('#q', main);
-  const genresGrid = () => `<section class="row"><h2>Browse genres</h2><div class="grid-g">${GENRES.map(g => `<a class="gtile" href="#/genre/${encodeURIComponent(g)}" style="background:linear-gradient(135deg,hsl(${hue(g)} 70% 45%),hsl(${(hue(g) + 40) % 360} 70% 30%))">${esc(g)}</a>`).join('')}</div></section>`;
+  const genresGrid = () => `<section class="row"><h2>Browse by mood</h2><div class="chips" id="moods">${moodChips(S.data).map(m => `<a class="chip" href="#/mood/${m}">${m}</a>`).join('')}</div></section><section class="row"><h2>Browse genres</h2><div class="grid-g">${GENRES.map(g => `<a class="gtile" href="#/genre/${encodeURIComponent(g)}" style="background:linear-gradient(135deg,hsl(${hue(g)} 70% 45%),hsl(${(hue(g) + 40) % 360} 70% 30%))">${esc(g)}</a>`).join('')}</div></section>`;
   const run = async () => {
     const q = inp.value.trim(); sessionStorage.setItem('niche:q', q);
     if (!q) { sr.innerHTML = genresGrid(); return; }
@@ -609,7 +617,9 @@ function renderSide() {
 function openNp() { $('#np').hidden = false; syncNp(); syncPlay(); paint($('#np')); }
 function closeNp() { $('#np').hidden = true; }
 const toggle = () => { if (!Q.cur()) return; if (audio.paused) { if (!audio.src) startCur(); else audio.play().catch(() => {}); } else audio.pause(); };
-const next = (auto = false) => { if (!auto && audio.duration > 0 && noteSkip(S.data, Q.cur(), audio.currentTime / audio.duration)) save(); const t = Q.next(auto); if (t) { if (auto && Q.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); } else startCur(); } else if (auto) { audio.pause(); syncPlay(); } };
+const next = (auto = false) => { // skip (<30%) and full play (80%+ or ended) both teach the recs
+  const frac = auto ? 1 : audio.duration > 0 ? audio.currentTime / audio.duration : -1;
+  if (frac >= 0 && (noteSkip(S.data, Q.cur(), frac) || notePlay(S.data, Q.cur(), frac))) save(); const t = Q.next(auto); if (t) { if (auto && Q.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); } else startCur(); } else if (auto) { audio.pause(); syncPlay(); } };
 const prev = () => { if (audio.currentTime > 3) { audio.currentTime = 0; return; } if (Q.prev()) startCur(); };
 let seeking = false;
 function wirePlayer() {

@@ -107,3 +107,51 @@ test('rankRecs opts: fresh pushes down heard songs, jitter changes order', () =>
   const order = C.rankRecs(ts, d, 40, { jitter: 5, rnd: () => seq[k++ % 6] }).map(t => t.id).join('');
   assert.notEqual(order, 'abcdef');
 });
+
+test('each signal moves the ranking the right way: like up, skip down, full play up', () => {
+  const t = (id, g, aid, m) => ({ id, t: id, a: aid, aid, g, m, tags: [] });
+  const A = t('a', 'Jazz', 'x1', 'Peaceful'), B = t('b', 'Jazz', 'x2', 'Fiery'), pos = (d, id) => C.rankRecs([A, B], d).findIndex(s => s.id === id);
+  const d1 = C.emptyData(); assert.equal(pos(d1, 'b'), 1);
+  C.toggleLike(d1, t('l', 'Jazz', 'x9', 'Fiery')); assert.equal(pos(d1, 'b'), 0, 'liking a Fiery song lifts the Fiery candidate');
+  const d2 = C.emptyData(); assert.equal(pos(d2, 'a'), 0);
+  C.noteSkip(d2, t('s', 'Jazz', 'x8', 'Peaceful'), 0.1); assert.equal(pos(d2, 'a'), 1, 'skipping a Peaceful song drops the Peaceful candidate');
+  const d3 = C.emptyData();
+  assert.equal(C.notePlay(d3, t('p', 'Jazz', 'x7', 'Fiery'), 0.5), false, 'half a song is not a full play');
+  assert.equal(pos(d3, 'b'), 1);
+  assert.ok(C.notePlay(d3, t('p', 'Jazz', 'x7', 'Fiery'), 0.9)); assert.equal(pos(d3, 'b'), 0, 'a full Fiery play lifts the Fiery candidate');
+  assert.equal(d3.plays.p.n, 1);
+  assert.ok(C.taste(d3).m.Fiery > C.taste({ ...C.emptyData(), recent: [t('p', 'Jazz', 'x7', 'Fiery')] }).m.Fiery, 'a full play counts more than a start');
+});
+
+test('recsQuery asks for top genres, moods and artists; mergeData keeps plays', () => {
+  const d = C.emptyData(); d.genres = ['Pop'];
+  assert.deepEqual(C.recsQuery(d), { g: ['Pop'], m: [], a: [] });
+  C.notePlay(d, { id: 'p', g: 'Jazz', aid: 'ar', m: 'Cool' }, 1); C.notePlay(d, { id: 'p', g: 'Jazz', aid: 'ar', m: 'Cool' }, 1);
+  const q = C.recsQuery(d); assert.equal(q.g[0], 'Jazz'); assert.deepEqual(q.m, ['Cool']); assert.deepEqual(q.a, ['ar']);
+  assert.match(C.recsUrl(q, 3), /^\/api\/m\/recs\?g=Jazz%2CPop&m=Cool&a=ar&r=3$/);
+  assert.deepEqual(Object.keys(C.mergeData({ plays: { x: { n: 1, at: 1 } } }, { plays: { y: { n: 1, at: 2 } } }).plays).sort(), ['x', 'y']);
+});
+
+test('explore slots: a share of the list goes to artists never heard', () => {
+  const t = (id, aid) => ({ id, t: id, a: aid, aid, g: 'Jazz', tags: [] });
+  const d = C.emptyData(); for (let i = 0; i < 5; i++) C.toggleLike(d, t('l' + i, 'k' + i));
+  const pool = [...[0, 1, 2, 3, 4].map(i => t('o' + i, 'k' + i)), ...[0, 1, 2, 3, 4].map(i => t('n' + i, 'new' + i))];
+  const share = l => l.slice(0, 10).filter(s => s.aid.startsWith('new')).length;
+  assert.equal(share(C.rankRecs(pool, d, 4)), 0, 'without explore, known favourites win');
+  assert.equal(share(C.rankRecs(pool, d, 4, { explore: 0.5 })), 2);
+  assert.ok(C.rankRecs(pool, d, 10, C.MIX).length === 10);
+});
+
+test('newArtists: one song per unheard artist, best taste first, skips given ids', () => {
+  const t = (id, aid, g) => ({ id, t: id, a: aid, aid, g, tags: [] });
+  const d = C.emptyData(); C.toggleLike(d, t('l', 'known', 'Jazz'));
+  const pool = [t('a', 'known', 'Jazz'), t('b', 'n1', 'Rock'), t('c', 'n2', 'Jazz'), t('d', 'n2', 'Jazz'), t('e', 'n3', 'Jazz')];
+  assert.deepEqual(C.newArtists(pool, d).map(s => s.id), ['c', 'e', 'b']);
+  assert.deepEqual(C.newArtists(pool, d, 12, new Set(['c'])).map(s => s.id), ['d', 'e', 'b']);
+});
+
+test('moodChips: own top moods first, all real Audius moods, no repeats', () => {
+  const d = C.emptyData(); assert.deepEqual(C.moodChips(d), C.MOODS.slice(0, 12));
+  C.toggleLike(d, { id: 'x', aid: 'a', g: 'Jazz', m: 'Brooding', tags: [] });
+  const c = C.moodChips(d); assert.equal(c[0], 'Brooding'); assert.equal(new Set(c).size, c.length); assert.ok(c.every(m => C.MOODS.includes(m)));
+});

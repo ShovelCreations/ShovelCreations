@@ -48,6 +48,20 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await expect(page.locator('#lt .tr, #lt > *').first()).toBeVisible();
   await page.goBack();
 
+  // discovery: "New artists for you" (one real song per unheard artist) + search mood chips → mood mix
+  await expect(page.locator('#h-new h2')).toHaveText('New artists for you');
+  const newCards = page.locator('#h-new [data-ctx] .card');
+  await expect(newCards.nth(2)).toBeVisible();
+  const artists = await newCards.locator('small').allTextContents();
+  expect(new Set(artists).size).toBe(artists.length);
+  await page.evaluate(() => { location.hash = '#/search'; });
+  const chip = page.locator('#moods .chip').first(), mood = (await chip.textContent()).trim();
+  await chip.click();
+  await expect(page.locator('#main h1')).toHaveText(`${mood} songs`);
+  await expect(page.locator('#lt .tr').nth(2)).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/home'; });
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+
   // play a track
   await page.locator('#h-made [data-ctx] .card').first().click();
   await expect(page.locator('#mini')).toBeVisible();

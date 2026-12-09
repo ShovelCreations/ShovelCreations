@@ -27,35 +27,59 @@ export function addToPlaylist(pl, track) {
 }
 export function moveItem(arr, from, to) { if (to < 0 || to >= arr.length) return arr; const [x] = arr.splice(from, 1); arr.splice(to, 0, x); return arr; }
 // skip = user hit next before 30% of the song; remembered per track (newest 300)
-export function noteSkip(d, track, frac) {
-  if (!track || !(frac < 0.3)) return false;
-  const s = d.skips || {}, o = s[track.id] || { n: 0 };
-  s[track.id] = { n: o.n + 1, g: track.g || '', aid: track.aid || '', tags: (track.tags || []).slice(0, 6), at: Date.now() };
+const memo = (d, key, track, extra) => {
+  const s = d[key] || {}, o = s[track.id] || { n: 0 };
+  s[track.id] = { n: o.n + 1, g: track.g || '', m: track.m || '', aid: track.aid || '', tags: (track.tags || []).slice(0, 6), at: Date.now(), ...extra };
   const keys = Object.keys(s); if (keys.length > 300) keys.sort((x, y) => s[x].at - s[y].at).slice(0, keys.length - 300).forEach(k => delete s[k]);
-  d.skips = s; return true;
-}
-// taste weights from real history: like +3, play +1 (newer counts more), skip -2 per skip
+  d[key] = s; return true;
+};
+export function noteSkip(d, track, frac) { return !!track && frac < 0.3 && memo(d, 'skips', track); }
+// full play = listened to 80%+ of the song (or it ended); remembered per track (newest 300)
+export function notePlay(d, track, frac) { return !!track && frac >= 0.8 && memo(d, 'plays', track); }
+// taste weights from real history: like +3, full play +1.5 each (max 3), started play +0.5 (newer counts more), skip -2 each, onboarding genre +1
 export function taste(d) {
-  const w = { g: {}, a: {}, tag: {} }, add = (t, x) => {
+  const w = { g: {}, a: {}, m: {}, tag: {} }, add = (t, x) => {
     if (t.g) w.g[t.g] = (w.g[t.g] || 0) + x;
     if (t.aid) w.a[t.aid] = (w.a[t.aid] || 0) + x;
+    if (t.m) w.m[t.m] = (w.m[t.m] || 0) + x;
     for (const k of t.tags || []) w.tag[k] = (w.tag[k] || 0) + x / 2;
   };
+  const sk = d.skips || {};
   for (const t of d.likes || []) add(t, 3);
-  (d.recent || []).forEach((t, i) => add(t, 1 - i / 100));
-  for (const s of Object.values(d.skips || {})) add(s, -2 * s.n);
+  for (const p of Object.values(d.plays || {})) add(p, 1.5 * Math.min(3, p.n));
+  (d.recent || []).forEach((t, i) => { if (!sk[t.id]) add(t, 0.5 * (1 - i / 100)); }); // a skipped song is not a play
+  for (const s of Object.values(sk)) add(s, -2 * s.n);
   for (const g of d.genres || []) w.g[g] = (w.g[g] || 0) + 1;
   return w;
 }
-export const scoreTrack = (w, t) => (w.g[t.g] || 0) + (w.a[t.aid] || 0) + (t.tags || []).reduce((s, k) => s + (w.tag[k] || 0), 0);
+// genre picks the shelf; artist, mood and tags pick the song (each damped so one huge weight can't drown the rest)
+const damp = x => Math.sign(x) * Math.log1p(Math.abs(x));
+export const scoreTrack = (w, t) => damp(w.g[t.g] || 0) + 1.5 * damp(w.a[t.aid] || 0) + 1.5 * damp(w.m[t.m] || 0) + damp((t.tags || []).reduce((s, k) => s + (w.tag[k] || 0), 0));
+const topKeys = (o, n) => Object.entries(o).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0]);
+// what to ask the server for: genres within reach of the best one (falls back to onboarding picks), top moods, favourite artists
+export function recsQuery(d) {
+  const w = taste(d), g = topKeys(w.g, 4), best = w.g[g[0]] || 0;
+  return { g: g.length ? g.filter(x => w.g[x] >= best * 0.3) : (d.genres || []).slice(0, 4), m: topKeys(w.m, 2), a: topKeys(w.a, 3) };
+}
+export const recsUrl = (q, r) => `/api/m/recs?g=${encodeURIComponent(q.g.join(','))}&m=${(q.m || []).join(',')}&a=${q.a.join(',')}&r=${r}`;
+// artists the listener has met in any way
+export const knownArtists = d => new Set([...(d.likes || []), ...(d.recent || []), ...Object.values(d.plays || {}), ...Object.values(d.skips || {})].map(t => t.aid).filter(Boolean));
 // rank candidates for "Made for you": drop liked + twice-skipped, best score first, max 3 per artist
-// opts.fresh: push down songs played lately; opts.jitter + opts.rnd: random nudge so rows change each visit
+// opts.fresh: push down songs heard lately; opts.explore: share of slots for artists never heard; opts.jitter + opts.rnd: random nudge so rows change each visit
 export function rankRecs(tracks, d, max = 40, opts = {}) {
   const w = taste(d), liked = new Set((d.likes || []).map(t => t.id)), sk = d.skips || {}, per = {}, out = [];
-  const heard = new Set(opts.fresh ? (d.recent || []).slice(0, 50).map(t => t.id) : []), rnd = opts.rnd || Math.random, j = opts.jitter || 0;
+  const heard = new Set(opts.fresh ? [...(d.recent || []).map(t => t.id), ...Object.keys(d.plays || {}), ...Object.keys(sk)] : []), rnd = opts.rnd || Math.random, j = opts.jitter || 0;
+  const known = knownArtists(d), ex = opts.explore || 0;
   const list = tracks.filter(t => !liked.has(t.id) && !((sk[t.id] || {}).n >= 2)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 - (heard.has(t.id) ? 3 : 0) + (j ? rnd() * j : 0) }));
   list.sort((x, y) => y.s - x.s);
-  for (const { t } of list) { if (out.length >= max) break; per[t.aid] = (per[t.aid] || 0) + 1; if (per[t.aid] <= 3) out.push(t); }
+  // discovery slots: a share `ex` of the list goes to the best songs by artists the listener never met (when there are any)
+  const fresh = list.filter(x => !known.has(x.t.aid)), old = list.filter(x => known.has(x.t.aid));
+  let nf = 0;
+  while (out.length < max && (fresh.length || old.length)) {
+    const due = Math.floor((out.length + 1) * ex) > nf, src = fresh.length && (due || !old.length || fresh[0].s > old[0].s) ? fresh : old, { t } = src.shift();
+    per[t.aid] = (per[t.aid] || 0) + 1; if (per[t.aid] > 3) continue;
+    out.push(t); if (src === fresh) nf++;
+  }
   return spread(out);
 }
 // keep order, but never the same artist twice in a row when another choice exists
@@ -82,6 +106,7 @@ export function mergeData(local, remote) {
   for (const t of [...a.recent, ...b.recent].sort((x, y) => (y.at || 0) - (x.at || 0))) if (!rec.has(t.id)) rec.set(t.id, t);
   out.recent = [...rec.values()].slice(0, LIMITS.recent);
   out.skips = { ...(b.skips || {}), ...(a.skips || {}) };
+  out.plays = { ...(b.plays || {}), ...(a.plays || {}) };
   out.onboarded = a.onboarded || b.onboarded;
   out.genres = a.genres.length ? a.genres : b.genres;
   return out;
@@ -130,3 +155,14 @@ export class Queue {
   removeUpcoming(k) { const t = this.items[this.pos + 1 + k]; if (!t) return; this.items.splice(this.pos + 1 + k, 1); const oi = this.orig.indexOf(t); if (oi >= 0) this.orig.splice(oi, 1); }
   jump(k) { if (this.pos + 1 + k < this.items.length) this.pos += 1 + k; return this.cur(); }
 }
+// "Made for you" settings shared by the app and scripts/evalrecs.mjs
+export const MIX = { fresh: true, explore: 0.6, jitter: 1 };
+// "New artists for you": best taste match per artist the listener never met, one song each
+export function newArtists(tracks, d, n = 12, skip = new Set()) {
+  const w = taste(d), known = knownArtists(d), liked = new Set((d.likes || []).map(t => t.id)), seen = new Set();
+  return tracks.filter(t => t.aid && !known.has(t.aid) && !liked.has(t.id) && !skip.has(t.id)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 }))
+    .sort((x, y) => y.s - x.s).filter(({ t }) => !seen.has(t.aid) && seen.add(t.aid)).slice(0, n).map(x => x.t);
+}
+// mood chips for search: the listener's own top moods first, then the rest (Audius mood names)
+export const MOODS = ['Peaceful', 'Upbeat', 'Energizing', 'Romantic', 'Melancholy', 'Easygoing', 'Fiery', 'Cool', 'Sentimental', 'Empowering', 'Aggressive', 'Brooding', 'Sensual', 'Yearning', 'Tender', 'Excited', 'Gritty', 'Defiant', 'Sophisticated', 'Stirring', 'Rowdy', 'Serious'];
+export const moodChips = (d, n = 12) => [...new Set([...topKeys(taste(d).m, 3).filter(m => MOODS.includes(m)), ...MOODS])].slice(0, n);

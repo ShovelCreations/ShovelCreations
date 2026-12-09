@@ -137,11 +137,13 @@ async function artProxy(req, ctx, cid, size, hosts) {
   return new Response(ART_PH, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=300' } });
 }
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '2'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '4'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
-  const r = json(await fn(), 200, { 'cache-control': `public, max-age=${ttl}` });
-  ctx.waitUntil(c.put(key, r.clone()));
+  const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
+  if (body && body._ttl) { ttl = body._ttl; delete body._ttl; }
+  const r = json(body, 200, { 'cache-control': empty ? 'no-store' : `public, max-age=${ttl}` });
+  if (!empty) ctx.waitUntil(c.put(key, r.clone()));
   return r;
 }
 const words = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/official|video|audio|lyrics?|hd|4k|ft\.?|feat\.?/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 1);
@@ -253,6 +255,17 @@ async function api(req, env, url, ctx) {
     const genre = (url.searchParams.get('genre') || '').slice(0, 40);
     return cached(req, ctx, 900, async () => ({ tracks: normList(await audius('/tracks/trending', { genre, time: 'week', limit: 40 })) }));
   }
+  if (p === '/api/m/mood' && m === 'GET') { // songs that fit one mood, popular + new, in the listener's genre when given
+    const mood = url.searchParams.get('m') || '', genre = (url.searchParams.get('g') || '').slice(0, 40);
+    if (!/^[A-Za-z]{2,20}$/.test(mood)) return json({ error: 'Bad mood' }, 400);
+    return cached(req, ctx, 900, async () => {
+      const q = { mood, ...(genre ? { genre } : {}) };
+      const [pop, fresh] = await Promise.all([audius('/tracks/search', { ...q, limit: 30, sort_method: 'popular' }).catch(() => []), audius('/tracks/search', { ...q, limit: 20, sort_method: 'recent' }).catch(() => [])]);
+      const seen = new Set(), out = [];
+      for (const t of [...normList(pop), ...normList(fresh)]) if (t.m === mood && !seen.has(t.id)) { seen.add(t.id); out.push(t); }
+      return { tracks: out };
+    });
+  }
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
   if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => ({ tracks: normList(await audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' })) }));
   if ((mm = p.match(/^\/api\/m\/radio\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') {
@@ -268,14 +281,20 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/recs' && m === 'GET') {
     const gs = (url.searchParams.get('g') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
     const as = (url.searchParams.get('a') || '').split(',').filter(x => TRACK_ID.test(x)).slice(0, 3);
+    const ms = (url.searchParams.get('m') || '').split(',').filter(x => /^[A-Za-z]{2,20}$/.test(x)).slice(0, 2); // listener's top moods
     const r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0)); // client picks a rotation so each visit draws a different slice
     return cached(req, ctx, 900, async () => {
-      const deep = g => [['week', 0], ['month', 30 * (r % 3)], ['allTime', 30 * (r % 4)]].map(([time, offset]) => audius('/tracks/trending', { genre: g, time, limit: 30, offset }).catch(() => []));
-      const lists = await Promise.all([...gs.flatMap(deep),
-        ...as.map(a => audius(`/users/${a}/tracks`, { limit: 10, sort: 'plays' }).catch(() => []))]);
+      let failed = 0; // one retry, then an empty list; a partly failed shelf is cached for 60s only
+      const soft = (path, q) => audius(path, q).catch(() => new Promise(f => setTimeout(f, 400)).then(() => audius(path, q))).catch(() => (failed++, []));
+      // kept small: the free plan has ~10ms CPU, and parsing big upstream lists hits error 1102
+      const deep = g => [['week', 0], r % 2 ? ['month', 20 * (r % 3)] : ['allTime', 20 * (r % 4)]].map(([time, offset]) => soft('/tracks/trending', { genre: g, time, limit: 20, offset }));
+      // taste-shaped shelf: popular + brand-new songs in the listener's best genres AND moods (new uploads = new artists to discover)
+      const moody = gs.slice(0, 2).flatMap((g, gi) => ms.slice(0, gi ? 1 : 2).flatMap(mood => [soft('/tracks/search', { genre: g, mood, limit: 35, offset: 35 * (r % 4), sort_method: 'popular' }),
+        soft('/tracks/search', { genre: g, mood, limit: 20, offset: 20 * (r % 3), sort_method: 'recent' })]));
+      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' }))]);
       const norm = lists.map(normList), out = [], seen = new Set();
-      for (let i = 0; out.length < 150 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
-      return { tracks: out };
+      for (let i = 0; out.length < 250 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
+      return { tracks: out, ...(failed ? { _ttl: 60 } : {}) };
     });
   }
   if ((mm = p.match(/^\/api\/share\/([a-z0-9]{10})$/)) && m === 'GET') {
