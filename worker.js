@@ -146,7 +146,7 @@ async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
   return nicheList(rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
 }
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '5'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '6'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -301,7 +301,8 @@ async function api(req, env, url, ctx) {
       const deep = g => [['week', 0], r % 2 ? ['month', 20 * (r % 3)] : ['allTime', 20 * (r % 4)]].map(([time, offset]) => soft('/tracks/trending', { genre: g, time, limit: 20, offset }));
       // taste-shaped shelf: popular + brand-new songs in the listener's best genres AND moods (new uploads = new artists to discover)
       const moody = gs.slice(0, 2).flatMap((g, gi) => ms.slice(0, gi ? 1 : 2).flatMap(mood => [soft('/tracks/search', { genre: g, mood, limit: 35, offset: 35 * (r % 4), sort_method: 'popular' }),
-        soft('/tracks/search', { genre: g, mood, limit: 20, offset: 20 * (r % 3), sort_method: 'recent' })]));
+        soft('/tracks/search', { genre: g, mood, limit: 20, offset: 20 * (r % 3), sort_method: 'recent' })]))
+        .concat(gs.slice(0, 2).map(g => soft('/tracks/search', { genre: g, limit: 30, offset: 30 * (r % 3), sort_method: 'recent' }))); // small new artists even before moods are known
       // last list: scored hidden gems in the listener's genres from D1 (already slim and niche-checked)
       const gems = gs.length ? gemTracks(env, ['catchy', 'party', 'chill'][r % 3], gs.slice(0, 2), 30, 15 * (r % 4)).catch(() => []) : [];
       const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems]);
