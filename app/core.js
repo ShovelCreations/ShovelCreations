@@ -174,7 +174,10 @@ export function nextTaste(tracks, genres = [], answers = []) {
   const last = answers[answers.length - 1];
   if (last && last.love && last.t.m && per(last.t.m) < 3) { const t = free.find(x => x.m === last.t.m && x.g === last.t.g) || free.find(x => x.m === last.t.m); if (t) return t; }
   const gs = genres.length ? genres : [null], g = gs[answers.length % gs.length], fresh = x => x.m && !tried.has(x.m);
-  return free.find(x => fresh(x) && (!g || x.g === g)) || free.find(fresh) || free.find(x => answers.some(a => a.love && a.t.m === x.m) && per(x.m) < 3) || free[0] || null;
+  // most common untried mood in this genre first: few clips, so ask about the likely moods
+  const n = {}, na = {}; for (const x of tracks) if (!g || x.g === g) { if (x.m) n[x.m] = (n[x.m] || 0) + 1; na[x.aid] = (na[x.aid] || 0) + 1; }
+  const sc = x => n[x.m] + 2 * na[x.aid], best = free.filter(x => fresh(x) && (!g || x.g === g)).sort((x, y) => sc(y) - sc(x))[0];
+  return best || free.find(fresh) || free.find(x => answers.some(a => a.love && a.t.m === x.m) && per(x.m) < 3) || free[0] || null;
 }
 // run the whole test with a judge (tests + eval): returns the answers in order
 export function tasteTest(tracks, genres, n = 10, love = () => false) {

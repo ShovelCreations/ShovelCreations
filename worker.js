@@ -146,7 +146,7 @@ async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
   return nicheList(rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
 }
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '6'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '7'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -328,7 +328,7 @@ async function api(req, env, url, ctx) {
       // taste-shaped shelf: popular + brand-new songs in the listener's best genres AND moods (new uploads = new artists to discover)
       const moody = gs.slice(0, 2).flatMap((g, gi) => ms.slice(0, gi ? 1 : 2).flatMap(mood => [soft('/tracks/search', { genre: g, mood, limit: 35, offset: 35 * (r % 4), sort_method: 'popular' }),
         soft('/tracks/search', { genre: g, mood, limit: 20, offset: 20 * (r % 3), sort_method: 'recent' })]))
-        .concat(gs.slice(0, 2).map(g => soft('/tracks/search', { genre: g, limit: 30, offset: 30 * (r % 3), sort_method: 'recent' }))); // small new artists even before moods are known
+        .concat(gs.slice(0, ms.length ? 1 : 2).map(g => soft('/tracks/search', { genre: g, limit: 25, offset: 25 * (r % 3), sort_method: 'recent' }))); // small new artists even before moods are known
       // last list: scored hidden gems in the listener's genres from D1 (already slim and niche-checked)
       const gems = gs.length ? gemTracks(env, ['catchy', 'party', 'chill'][r % 3], gs.slice(0, 2), 30, 15 * (r % 4)).catch(() => []) : [];
       const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems]);
@@ -443,6 +443,19 @@ async function api(req, env, url, ctx) {
     return json({ user: await userView(env, id), fresh }, 200, await startSession(env, id));
   }
 
+  if (p === '/api/me' && m === 'GET') { // hot path on every open: session + user + data in ONE D1 batch, not two trips
+    const tok = cookieOf(req); if (!tok) return json({ user: null });
+    const h = await sha256(tok), U = '(SELECT user_id FROM sessions WHERE token_hash=?1)';
+    const [s, u, a, n, d] = await env.DB.batch([env.DB.prepare('SELECT user_id, expires FROM sessions WHERE token_hash=?1').bind(h),
+      env.DB.prepare(`SELECT profile, created FROM users WHERE id=${U}`).bind(h), env.DB.prepare(`SELECT verified, pass FROM accounts WHERE user_id=${U}`).bind(h),
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE created < (SELECT created FROM users WHERE id=${U}) OR (created = (SELECT created FROM users WHERE id=${U}) AND id <= ${U})`).bind(h),
+      env.DB.prepare(`SELECT blob, v, t FROM userdata WHERE user_id=${U}`).bind(h)]);
+    const sr = s.results[0], ur = u.results[0]; if (!sr || sr.expires < Date.now() || !ur) return json({ user: null });
+    const id = sr.user_id, ar = a.results[0], dr = d.results[0], prof = await open(env, id, ur.profile) || {};
+    if (sr.expires - Date.now() < 15 * DAY) ctx.waitUntil(env.DB.prepare('UPDATE sessions SET expires=? WHERE token_hash=?').bind(Date.now() + 30 * DAY, h).run());
+    const user = { id, no: n.results[0].n, name: prof.name || '', email: prof.email || '', pic: prof.pic || '', created: ur.created, verified: ar ? !!ar.verified : true, hasPassword: !!(ar && ar.pass), ...(isOwner(env, id) ? { owner: true } : {}) };
+    return json({ user, data: dr ? await open(env, id, dr.blob) : null, v: dr ? dr.v : 0, t: dr ? dr.t : 0 });
+  }
   const uid = await session(req, env);
   if (p === '/api/auth/logout' && m === 'POST') {
     const tok = cookieOf(req); if (tok) await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha256(tok)).run();
@@ -476,13 +489,7 @@ async function api(req, env, url, ctx) {
     return json({ ok: true });
   }
 
-  if (!uid && p === '/api/me' && m === 'GET') return json({ user: null }); // signed out is a normal state, not an error
   if (!uid) return json({ error: 'sign in first' }, 401);
-  if (p === '/api/me' && m === 'GET') {
-    const [user, dr] = await Promise.all([userView(env, uid), env.DB.prepare('SELECT blob, v, t FROM userdata WHERE user_id=?').bind(uid).first()]); // one round trip, not two
-    if (!user) return json({ error: 'sign in first' }, 401);
-    return json({ user, data: dr ? await open(env, uid, dr.blob) : null, v: dr ? dr.v : 0, t: dr ? dr.t : 0 });
-  }
   if (p === '/api/me/data' && m === 'PUT') {
     const raw = JSON.stringify(body.data || null); if (raw.length > MAX_DATA) return json({ error: 'too big' }, 413);
     const cur = await env.DB.prepare('SELECT v FROM userdata WHERE user_id=?').bind(uid).first(), v = (cur ? cur.v : 0) + 1, t = Date.now();

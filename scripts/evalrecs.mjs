@@ -8,8 +8,8 @@ const ONB = process.env.ONB || (C.tasteTest ? 'test' : 'pick3'), LISTENERS = 20,
 const disk = !process.env.FRESH && fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE, 'utf8')) : {}, mem = {};
 const get = u => mem[u] ||= disk[u] ? Promise.resolve(disk[u]) : load(u).then(j => (disk[u] = j.tracks || []));
 async function load(u, n = 0) {
-  const r = await fetch(B + u), s = await r.text();
-  try { return JSON.parse(s); } catch { if (n > 3) throw new Error(`${r.status} ${u} ${s.slice(0, 200)}`); await new Promise(f => setTimeout(f, 1500 * (n + 1))); return load(u, n + 1); }
+  const r = await fetch(B + u).catch(() => null), s = r ? await r.text().catch(() => "") : "";
+  try { return JSON.parse(s); } catch { if (n > 6) throw new Error(`${r && r.status} ${u} ${s.slice(0, 200)}`); await new Promise(f => setTimeout(f, 1500 * (n + 1))); return load(u, n + 1); }
 }
 const seeded = s => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 const pick = (rnd, a) => a[Math.floor(rnd() * a.length)];
@@ -38,7 +38,7 @@ async function listener(i) {
   let r0 = 0, r30 = 0, fresh = 0, over = 0;
   for (let round = 0; round <= ROUNDS; round++) {
     const top = await rank(d, round % 12, rnd);
-    if (round === 0) r0 = rate(top);
+    if (round === 0) { r0 = rate(top); if (process.env.DEBUG) console.log('r0', gm, r0, JSON.stringify(query(d)), top.map(t => (hit(t) ? '+' : '-') + t.g.slice(0, 5) + '/' + t.m).join(' ')); }
     if (round === ROUNDS) {
       if (process.env.DEBUG) { const q = query(d), p = await get(url(q, round % 12)), h = new Set([...d.recent.map(t => t.id), ...Object.keys(d.plays || {}), ...Object.keys(d.skips || {})]); console.log(gm, [...likeM], JSON.stringify(q), 'pool', p.length, 'hits', p.filter(hit).length, 'unheardHits', p.filter(t => hit(t) && !h.has(t.id)).length, 'newA', new Set(p.filter(t => !heardA.has(t.aid)).map(t=>t.aid)).size, 'newAhit', new Set(p.filter(t => hit(t) && !heardA.has(t.aid)).map(t=>t.aid)).size, 'top', top.map(t => (hit(t) ? '+' : '-') + t.m).join(' ')); }
       r30 = rate(top); fresh = top.filter(t => !heardA.has(t.aid)).length / 10;

@@ -29,7 +29,7 @@ const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
     if (process.env.WATERFALL && i === 0) console.log((await q.evaluate(() => performance.getEntriesByType('resource').map(e => `${Math.round(e.startTime)}+${Math.round(e.duration)} ${e.transferSize}B ${e.name.replace(document.baseURI.split('/app')[0], '').slice(0, 90)}`))).join('\n'));
     await c.close();
   }
-  out[label + 'FirstCardMs'] = med(first); out[label + 'MadeForYouMs'] = med(home);
+  out[label + 'FirstCardMs'] = med(first); out[label + 'MadeForYouMs'] = med(home); if (process.env.ALL) out[label + 'All'] = home.join(' ');
   }
   const api = async path => { const t0 = Date.now(); const r = await p.request.get(path); await r.body(); return Date.now() - t0; };
   const bust = () => Date.now() + '' + Math.random();

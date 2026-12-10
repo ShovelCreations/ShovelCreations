@@ -16,3 +16,5 @@ CREATE TABLE IF NOT EXISTS gems(id TEXT PRIMARY KEY, raw TEXT NOT NULL, genre TE
 CREATE INDEX IF NOT EXISTS gems_catchy ON gems(genre, catchy);
 CREATE INDEX IF NOT EXISTS gems_party ON gems(genre, party);
 CREATE INDEX IF NOT EXISTS gems_chill ON gems(genre, chill);
+-- owner-only OrbBeat row: YouTube videos seen in the channel's RSS feed
+CREATE TABLE IF NOT EXISTS orb(vid TEXT PRIMARY KEY, t TEXT, pub INTEGER, ok INTEGER, chk INTEGER); -- ok = embedding allowed (oEmbed), chk = last check

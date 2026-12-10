@@ -2,7 +2,7 @@
 
 ## Now
 - Friends test on preview. Hidden until keys exist: password reset + email confirm (free Resend key + domain), Spotify/YouTube import, donate (Stripe skipped).
-- gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 2151 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
+- gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 
 - OrbBeat row (owner only, OWNER_IDS): 14/15 videos have embedding off; turn on "Allow embedding" in YouTube Studio and new uploads too (publish.py: status.embeddable=true).
 
@@ -16,6 +16,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-10: Fuller + real: 4397 gems (0 big), owner-only OrbBeat row (embeddable videos), old demo page gone, taste test asks likely moods, /api/me one D1 trip; eval 0.805/0.94/0.57, home 420ms, 6 e2e.
 - 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.
 - 2026-12-08: Onboarding taste test: genres → love/pass on 10 adaptive clips (nextTaste/applyTaste); eval hit@10 at signup 0.16→0.79.
 - 2026-12-08: Better recs (scripts/evalrecs.mjs): hit@10 round 30 0.195→0.8, new artists 0.21→0.53, overlap 0.45; mood taste, full plays, discovery slots, New artists row, mood chips (/api/m/mood).
