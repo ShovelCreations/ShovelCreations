@@ -2,7 +2,7 @@
 
 ## Now
 - Friends test on preview. Hidden until keys exist: password reset + email confirm (free Resend key + domain), Spotify/YouTube import, donate (Stripe skipped).
-- gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 278 gems on 2026-12-08.
+- gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 2151 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 
 ## Next up
 - Google sign-in e2e test (works by hand 2026-12-07).
@@ -13,6 +13,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.
 - 2026-12-08: Onboarding taste test: genres → love/pass on 10 adaptive clips (nextTaste/applyTaste); eval hit@10 at signup 0.16→0.79.
 - 2026-12-08: Better recs (scripts/evalrecs.mjs): hit@10 round 30 0.195→0.8, new artists 0.21→0.53, overlap 0.45; mood taste, full plays, discovery slots, New artists row, mood chips (/api/m/mood).
 - 2026-12-08: Production pass: home 836→428ms (Pixel 7, scripts/bench.cjs), taste tests, artist spread, 62 test users purged (/api/test/purge), e2e cleans up.
