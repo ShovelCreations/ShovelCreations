@@ -30,7 +30,7 @@ def candidates():
     for g in GENRES:
         for when in ('week', 'month', 'year'):  # week = freshest uploads first
             add('/tracks/trending', genre=g, time=when, limit=100)
-        add('/tracks/search', genre=g, sort_method='recent', limit=100)  # brand-new uploads, often 0 plays yet
+        for off in range(0, 500, 100): add('/tracks/search', genre=g, sort_method='recent', limit=100, offset=off)  # new uploads, often 0 plays yet
     rr = [t for i in range(100) for l in lists if i < len(l) for t in [l[i]]]  # round-robin so every genre gets in
     for t in rr:
         if t['id'] in seen or not t.get('is_streamable', True) or t.get('is_stream_gated'): continue
