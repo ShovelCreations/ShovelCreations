@@ -84,7 +84,7 @@ async function userView(env, id) {
     env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE created < (SELECT created FROM users WHERE id=?1) OR (created = (SELECT created FROM users WHERE id=?1) AND id <= ?1)').bind(id)]);
   const ur = u.results[0]; if (!ur) return null;
   const ar = a.results[0], prof = await open(env, id, ur.profile) || {};
-  return { id, no: n.results[0].n, name: prof.name || '', email: prof.email || '', pic: prof.pic || '', created: ur.created, verified: ar ? !!ar.verified : true, hasPassword: !!(ar && ar.pass) };
+  return { id, no: n.results[0].n, name: prof.name || '', email: prof.email || '', pic: prof.pic || '', created: ur.created, verified: ar ? !!ar.verified : true, hasPassword: !!(ar && ar.pass), ...(isOwner(env, id) ? { owner: true } : {}) };
 }
 
 // ---- email: Resend if configured, else a test outbox (only readable with TEST_KEY), else nothing ----
@@ -163,6 +163,27 @@ function matchScore(want, got) {
   return hit / w.size + artist;
 }
 export const ytTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: String(it.t).slice(0, 200), a: String(it.a || it.ch || 'YouTube').slice(0, 120), aid: '', art: `https://i.ytimg.com/vi/${it.vid}/hqdefault.jpg`, d: 0, g: '', m: '', tags: [] });
+// owner-only row: the owner's own YouTube channel (OrbBeat), played through the official embed player.
+// The public RSS feed holds the newest 15 videos; each one seen is kept in D1, so the row grows over time.
+const isOwner = (env, uid) => !!uid && String(env.OWNER_IDS || '').split(',').includes(uid);
+const ORB_FEED = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCWJ9Pcvmoo2Dizq-ihOb80A';
+const unxml = s => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]);
+async function orbTracks(env) {
+  const r = await fetch(ORB_FEED, { cf: { cacheTtl: 1800, cacheEverything: true } }).catch(() => null);
+  if (r && r.ok) {
+    const rows = [...(await r.text()).matchAll(/<entry>[\s\S]*?<yt:videoId>([\w-]{11})<\/yt:videoId>[\s\S]*?<title>([^<]*)<\/title>[\s\S]*?<published>([^<]+)<\/published>/g)];
+    if (rows.length) await env.DB.batch(rows.map(x => env.DB.prepare('INSERT OR IGNORE INTO orb(vid, t, pub) VALUES(?,?,?)').bind(x[1], unxml(x[2]).slice(0, 200), Date.parse(x[3]) || 0)));
+  }
+  // only videos whose owner allows embedding can play in the app; oEmbed says 401 when it's off. Re-check those every 6h.
+  const now = Date.now(), { results: todo } = await env.DB.prepare('SELECT vid FROM orb WHERE chk IS NULL OR (ok=0 AND chk<?) LIMIT 25').bind(now - 6 * 36e5).all();
+  if (todo.length) await env.DB.batch(await Promise.all(todo.map(async o => {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${o.vid}`).catch(() => null);
+    return env.DB.prepare('UPDATE orb SET ok=?, chk=? WHERE vid=?').bind(r && r.ok ? 1 : 0, now, o.vid);
+  })));
+  const { results } = await env.DB.prepare('SELECT vid, t FROM orb WHERE ok=1 ORDER BY pub DESC LIMIT 200').all();
+  return results.map(o => ytTrack({ vid: o.vid, t: o.t, a: 'OrbBeat' }));
+}
+
 async function importNames(env, kind, url) {
   if (kind === 'spotify') {
     if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return { error: 'Spotify import is not set up yet.', status: 501 };
@@ -261,7 +282,8 @@ async function api(req, env, url, ctx) {
   }
   if (p === '/api/m/trending' && m === 'GET') {
     const genre = (url.searchParams.get('genre') || '').slice(0, 40);
-    return cached(req, ctx, 900, async () => ({ tracks: nicheList(await audius('/tracks/trending', { genre, time: 'week', limit: 40 })) }));
+    const get = () => audius('/tracks/trending', { genre, time: 'week', limit: 40 }); // one retry: upstream hiccups were failing whole home rows
+    return cached(req, ctx, 900, async () => ({ tracks: nicheList(await get().catch(() => new Promise(f => setTimeout(f, 500)).then(get))) }));
   }
   if (p === '/api/m/mood' && m === 'GET') { // songs that fit one mood, popular + new, in the listener's genre when given
     const mood = url.searchParams.get('m') || '', genre = (url.searchParams.get('g') || '').slice(0, 40);
@@ -288,6 +310,10 @@ async function api(req, env, url, ctx) {
         audius('/tracks/search', { query: seed.tags[0] || seed.m || seed.g, limit: 30 }).catch(() => [])]);
       return { tracks: mixRadio(seed, [nicheList(byArtist), nicheList(inGenre), nicheList(byTag)]) };
     });
+  }
+  if (p === '/api/m/orb' && m === 'GET') { // owner only; everyone else gets an empty list
+    const uid = await session(req, env);
+    return json({ tracks: isOwner(env, uid) ? await orbTracks(env) : [] });
   }
   if (p === '/api/m/recs' && m === 'GET') {
     const gs = (url.searchParams.get('g') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
@@ -509,7 +535,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     // preview only: the root page is the old fake-data demo, so send people to the real app
-    if ((url.pathname === '/' || url.pathname === '/index.html') && url.hostname.endsWith('.workers.dev')) return Response.redirect(url.origin + '/app/', 302);
+    // (any page outside /app/ too, or unknown paths fall back to that demo)
+    if (url.hostname.endsWith('.workers.dev') && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/app/') && !/^\/(privacy|terms)(\.html)?$|\.(css|svg|png|webmanifest)$/.test(url.pathname)) return Response.redirect(url.origin + '/app/', 302);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try { return await api(req, env, url, ctx); } catch (e) { console.log('api error', e && e.stack || e); return json({ error: 'Something went wrong. Try again.' }, 500); }
   }

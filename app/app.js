@@ -352,7 +352,7 @@ function viewHome(main) {
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-gems"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
@@ -372,6 +372,7 @@ function viewHome(main) {
   }, 4000);
   getTracks(recs + ROT).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made'));
     const n = newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); }).catch(() => put('h-made', ''));
+  if (S.user && S.user.owner) getTracks('/api/m/orb').then(ts => { S.lists.orb = ts; if (ts.length) put('h-orb', cardRow('OrbBeat · your channel', ts, 'orb')); }).catch(() => {});
   const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];
   if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
   Promise.all(g.slice(0, 2).map(x => getTracks(gurl(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {

@@ -4,7 +4,10 @@
 - Friends test on preview. Hidden until keys exist: password reset + email confirm (free Resend key + domain), Spotify/YouTube import, donate (Stripe skipped).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 2151 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 
+- OrbBeat row (owner only, OWNER_IDS): 14/15 videos have embedding off; turn on "Allow embedding" in YouTube Studio and new uploads too (publish.py: status.embeddable=true).
+
 ## Next up
+- More legal sources: Jamendo API (needs a free client_id signup), Internet Archive netlabels, ccMixter.
 - Google sign-in e2e test (works by hand 2026-12-07).
 - Test install + lock-screen controls on a real Android phone.
 - Native Android build (Play Store internal test).
