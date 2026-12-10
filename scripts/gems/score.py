@@ -35,8 +35,8 @@ def candidates():
     for t in rr:
         if t['id'] in seen or not t.get('is_streamable', True) or t.get('is_stream_gated'): continue
         seen.add(t['id'])
-        small = (t.get('user') or {}).get('follower_count', 0) <= MAXFOLLOWERS  # niche rule: small artists only
-        if small and t.get('play_count', 0) <= MAXPLAYS and 90 <= t.get('duration', 0) <= 480: out.append(t)
+        small = ((t.get('user') or {}).get('follower_count') or 0) <= MAXFOLLOWERS  # niche rule: small artists only (fields can be null)
+        if small and (t.get('play_count') or 0) <= MAXPLAYS and 90 <= (t.get('duration') or 0) <= 480: out.append(t)
     return out
 
 # MusiCNN-style input used by discogs-effnet: 16 kHz, 512/256 frames, 96 Slaney mel bands, log10(1 + 10000x)
