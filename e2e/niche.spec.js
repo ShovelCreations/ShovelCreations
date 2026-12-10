@@ -225,3 +225,21 @@ test('YouTube song plays in the official YouTube player', async ({ page }, info)
   await expect(page.locator('#yt-box iframe')).toHaveAttribute('src', new RegExp('youtube[.]com/embed/' + vid));
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('Jamendo song plays from its artist page', async ({ page }, info) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', `e2e+j${Date.now()}-${info.project.name}@example.com`);
+  await page.fill('input[name=password]', 'testpass123');
+  await page.click('#auth-go');
+  await page.click('#ob-skip');
+  await expect(page.locator('#main')).toBeVisible();
+  const aid = await page.evaluate(async () => (await (await fetch('/api/m/jamendo?genre=Lo-Fi')).json()).tracks[0].aid);
+  expect(aid).toMatch(/^jm\d+$/);
+  await page.goto('/app/#/artist/' + aid);
+  await page.locator('.tr').first().click();
+  await expect.poll(() => page.evaluate(() => document.querySelector('#audio').src)).toContain('jamendo.com');
+  await expect.poll(() => page.evaluate(() => document.querySelector('#audio').currentTime), { timeout: 15000 }).toBeGreaterThan(0.5);
+  expect(errors, errors.join('\n')).toEqual([]);
+});

@@ -62,3 +62,23 @@ export async function audius(path, params = {}) {
   if (!r.ok) throw new Error('audius ' + r.status);
   return (await r.json()).data;
 }
+
+// Jamendo: Creative Commons songs from independent artists (free API key, non-commercial use). Ids get a 'jm' prefix.
+const JM_TAG = { 'Hip-Hop/Rap': 'hiphop', 'Lo-Fi': 'lofi', 'R&B/Soul': 'rnb', 'Drum & Bass': 'drumnbass' };
+export const jmTag = g => JM_TAG[g] || String(g).toLowerCase().replace(/[^a-z]/g, '');
+export const jmGenre = tags => { for (const x of tags || []) { const g = GENRES.find(y => jmTag(y) === x); if (g) return g; } return ''; };
+export function jmTrack(t, g = '') {
+  if (!t || !t.id || !t.name || !t.audio) return null;
+  const tags = ((t.musicinfo && t.musicinfo.tags && t.musicinfo.tags.genres) || []).slice(0, 6);
+  return { id: 'jm' + t.id, t: String(t.name).slice(0, 200), a: String(t.artist_name || 'Unknown').slice(0, 120), aid: 'jm' + t.artist_id, art: String(t.image || t.album_image || ''),
+    d: Number(t.duration) || 0, g: g || jmGenre(tags), m: '', tags, p: Number(t.stats && t.stats.rate_listened_total) || 0, f: 0 };
+}
+export const jmList = (arr, g) => (arr || []).map(t => jmTrack(t, g)).filter(isNiche);
+export async function jamendo(env, path, params = {}) {
+  if (!env.JAMENDO_ID) return []; // no key: the source is simply off
+  const u = new URL(`https://api.jamendo.com/v3.0/${path}/`);
+  for (const [k, v] of Object.entries({ client_id: env.JAMENDO_ID, format: 'json', include: 'musicinfo stats', audioformat: 'mp32', ...params })) if (v !== undefined && v !== '') u.searchParams.set(k, v);
+  const r = await fetch(u, { cf: { cacheTtl: 900, cacheEverything: true } });
+  if (!r.ok) throw new Error('jamendo ' + r.status);
+  return (await r.json()).results || [];
+}

@@ -1,13 +1,12 @@
 # TODO
 
 ## Now
-- Friends test on preview. Hidden until keys exist: password reset + email confirm (free Resend key + domain), Spotify/YouTube import, donate (Stripe skipped).
+- Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
-
-- OrbBeat row (owner only, OWNER_IDS): 14/15 videos have embedding off; turn on "Allow embedding" in YouTube Studio and new uploads too (publish.py: status.embeddable=true).
+- Free plan 10ms CPU: recs and PBKDF2 signup sit near the limit; heavy eval runs cause brief 1102s. Run e2e with BASE_URL=preview (local dev has no gems/keys).
 
 ## Next up
-- More legal sources: Jamendo API (needs a free client_id signup), Internet Archive netlabels, ccMixter.
+- More legal sources: Internet Archive netlabels, ccMixter.
 - Google sign-in e2e test (works by hand 2026-12-07).
 - Test install + lock-screen controls on a real Android phone.
 - Native Android build (Play Store internal test).
@@ -16,6 +15,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-10: OrbBeat embedding on (16/16), Jamendo CC source (home row, artist/radio, JAMENDO_ID), YouTube import live (YOUTUBE_API_KEY, orbbeat project), owner test play removed; eval 0.83/0.86/0.56, home 419ms, 8 e2e.
 - 2026-12-10: Fuller + real: 4397 gems (0 big), owner-only OrbBeat row (embeddable videos), old demo page gone, taste test asks likely moods, /api/me one D1 trip; eval 0.805/0.94/0.57, home 420ms, 6 e2e.
 - 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.
 - 2026-12-08: Onboarding taste test: genres → love/pass on 10 adaptive clips (nextTaste/applyTaste); eval hit@10 at signup 0.16→0.79.

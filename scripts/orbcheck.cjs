@@ -18,6 +18,7 @@ const d1 = sql => execSync(`npx wrangler d1 execute niche-colisten --remote -c w
     const pg = await ctx.newPage();
     const own = await (await pg.request.get(B + '/api/m/orb')).json();
     console.log('owner: orb songs =', own.tracks.length, '| first:', own.tracks[0] && own.tracks[0].t, '| yt ids:', own.tracks.every(t => /^[\w-]{11}$/.test(t.yt)));
+    const before = await (await pg.request.get(B + '/api/me')).json(); // the test plays a song: put the owner's history back after
     await pg.goto(B + '/app/');
     const row = pg.locator('#h-orb .cards[data-ctx="orb"]');
     await row.waitFor({ timeout: 30000 });
@@ -30,6 +31,10 @@ const d1 = sql => execSync(`npx wrangler d1 execute niche-colisten --remote -c w
     console.log('playing via official embed:', await pg.locator('#yt-box iframe').getAttribute('src').then(s => s.split('?')[0]));
     await pg.waitForTimeout(4000);
     await pg.screenshot({ path: 'screenshots/pixel-orbbeat-playing.png' });
+    await pg.close(); await new Promise(f => setTimeout(f, 1500));
+    const now = await (await ctx.request.get(B + '/api/me')).json(), H = { 'x-niche': '1', 'content-type': 'application/json' };
+    const put = await ctx.request.put(B + '/api/me/data', { headers: H, data: { data: before.data, base: now.v } });
+    console.log('owner history restored:', put.status(), '| recent', before.data.recent.length, '→', now.data.recent.length, '→', before.data.recent.length);
     await br.close();
   } finally { d1(`DELETE FROM sessions WHERE token_hash='${h}'`); console.log('owner test session deleted'); }
 })().catch(e => { console.error(e); process.exit(1); });

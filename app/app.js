@@ -352,7 +352,7 @@ function viewHome(main) {
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
@@ -378,6 +378,7 @@ function viewHome(main) {
   Promise.all(g.slice(0, 2).map(x => getTracks(gurl(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
     put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
   });
+  if (g[0]) getTracks('/api/m/jamendo?genre=' + encodeURIComponent(g[0]) + '&r=' + ROT).then(ts => { S.lists.jm = ts; if (ts.length >= 3) put('h-jm', cardRow(`Free ${g[0]} from Jamendo`, ts, 'jm')); }).catch(() => {});
   getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending now', ts, 'trend', '#/genre/')); }).catch(() => {});
   for (const [k, sort] of [['gems', 'catchy'], ['party', 'party'], ['chill', 'chill']]) {
     getTracks('/api/m/gems?sort=' + sort).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 6 }); S.lists[k] = l; put('h-' + k, cardRow(GEMS[sort].title, l, k, '#/gems/' + sort)); }).catch(() => {});
@@ -541,7 +542,7 @@ function viewSettings(main) {
     <section class="set-sec"><h2>Look</h2><div class="set-row"><span>Theme</span><div class="seg" role="group" aria-label="Theme">${['system', 'dark', 'light'].map(x => `<button data-th="${x}" aria-pressed="${th === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div></div></section>
     <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" href="#/welcome">Redo setup</a></div></section>
     ${S.cfg.donate ? '<section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>' : ''}
-    <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API.</p>
+    <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API, and Creative Commons songs from <a class="link" href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>.</p>
       <p style="margin:12px 0 0"><a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
     <section class="set-sec"><div class="set-row"><button class="btn ghost" id="signout">Sign out</button><button class="link" id="del-acct" style="color:#ff5a5a">Delete account</button></div></section>`;
   bindVerify(main);
@@ -615,7 +616,7 @@ function playList(list, i, ctx) {
   if (!list || !list[i]) return;
   Q.set(list, i, ctx); startCur();
 }
-const STREAM = id => `https://api.audius.co/v1/tracks/${encodeURIComponent(id)}/stream?app_name=niche`;
+const STREAM = id => /^jm\d+$/.test(id) ? `https://mp3l.jamendo.com/?trackid=${id.slice(2)}&format=mp31` : `https://api.audius.co/v1/tracks/${encodeURIComponent(id)}/stream?app_name=niche`;
 let failCount = 0;
 function startCur() {
   const t = Q.cur(); if (!t) return;

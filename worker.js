@@ -3,7 +3,7 @@
 // SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY (imports). Vars: GOOGLE_CLIENT_ID. D1: DB.
 // Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
-import { audius, normList, nicheList, normTrack, mixRadio, parseLines, NICHE } from './music.js';
+import { audius, normList, nicheList, normTrack, mixRadio, parseLines, NICHE, jamendo, jmList, jmTag } from './music.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
 const TRACK_ID = /^[A-Za-z0-9]{1,20}$/, SHARE_ID = /^[a-z0-9]{10}$/;
@@ -146,7 +146,7 @@ async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
   return nicheList(rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
 }
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '7'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '11'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -296,6 +296,15 @@ async function api(req, env, url, ctx) {
       return { tracks: out };
     });
   }
+  if ((mm = p.match(/^\/api\/m\/(track|artist|radio)\/jm([0-9]{1,12})$/)) && m === 'GET') return cached(req, ctx, 900, async () => { // Jamendo songs and artists
+    if (mm[1] === 'artist') { const ts = jmList(await jamendo(env, 'tracks', { artist_id: mm[2], limit: 50, order: 'popularity_total' })); return { tracks: ts, artist: ts[0] ? { name: ts[0].a, f: 0, n: ts.length, loc: '' } : null }; }
+    const seed = jmList(await jamendo(env, 'tracks', { id: mm[2] }))[0]; if (mm[1] === 'track') return { track: seed || null };
+    if (!seed) return { tracks: [] };
+    const [byArtist, byTag] = await Promise.all([jamendo(env, 'tracks', { artist_id: seed.aid.slice(2), limit: 20 }).catch(() => []), jamendo(env, 'tracks', { tags: seed.tags[0] || jmTag(seed.g), limit: 40, order: 'popularity_month' }).catch(() => [])]);
+    return { tracks: mixRadio(seed, [jmList(byArtist, seed.g), jmList(byTag, seed.g)]) };
+  });
+  if (p === '/api/m/jamendo' && m === 'GET') { const g = url.searchParams.get('genre') || '', r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
+    return cached(req, ctx, 900, async () => ({ tracks: jmList(await jamendo(env, 'tracks', { ...(g ? { tags: jmTag(g) } : {}), limit: 30, offset: 30 * (r % 4), order: 'popularity_month' }), g) })); }
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
   if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
     const [ts, u] = await Promise.all([audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' }), audius('/users/' + mm[1]).catch(() => null)]);
@@ -327,7 +336,7 @@ async function api(req, env, url, ctx) {
       const deep = g => [['week', 0], r % 2 ? ['month', 20 * (r % 3)] : ['allTime', 20 * (r % 4)]].map(([time, offset]) => soft('/tracks/trending', { genre: g, time, limit: 20, offset }));
       // taste-shaped shelf: popular + brand-new songs in the listener's best genres AND moods (new uploads = new artists to discover)
       const moody = gs.slice(0, 2).flatMap((g, gi) => ms.slice(0, gi ? 1 : 2).flatMap(mood => [soft('/tracks/search', { genre: g, mood, limit: 35, offset: 35 * (r % 4), sort_method: 'popular' }),
-        soft('/tracks/search', { genre: g, mood, limit: 20, offset: 20 * (r % 3), sort_method: 'recent' })]))
+        soft('/tracks/search', { genre: g, mood, limit: 15, offset: 15 * (r % 3), sort_method: 'recent' })]))
         .concat(gs.slice(0, ms.length ? 1 : 2).map(g => soft('/tracks/search', { genre: g, limit: 25, offset: 25 * (r % 3), sort_method: 'recent' }))); // small new artists even before moods are known
       // last list: scored hidden gems in the listener's genres from D1 (already slim and niche-checked)
       const gems = gs.length ? gemTracks(env, ['catchy', 'party', 'chill'][r % 3], gs.slice(0, 2), 30, 15 * (r % 4)).catch(() => []) : [];
