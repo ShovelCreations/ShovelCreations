@@ -3,6 +3,7 @@
 // SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY (imports). Vars: GOOGLE_CLIENT_ID. D1: DB.
 // Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
+import { meta as stickyMeta, blend } from './sticky.js';
 import { audius, normList, nicheList, normTrack, mixRadio, parseLines, NICHE, jamendo, jmList, jmTag } from './music.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
@@ -141,12 +142,19 @@ const GEM_FILL = `UPDATE gems SET f = COALESCE(json_extract(raw,'$.user.follower
   'tags',json_extract(raw,'$.tags'),'play_count',plays,'artwork',json(json_extract(raw,'$.artwork')),'user',json_object('id',json_extract(raw,'$.user.id'),'name',json_extract(raw,'$.user.name'),'follower_count',json_extract(raw,'$.user.follower_count'))) WHERE j IS NULL AND json_valid(raw)`;
 const GEM_SQL = `SELECT j FROM gems WHERE j IS NOT NULL AND plays <= ${NICHE.plays} AND f <= ${NICHE.followers}`;
 async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
-  const col = { party: 'party', chill: 'chill' }[sort] || 'catchy', per = {};
+  const col = { party: 'party', chill: 'chill' }[sort] || 'COALESCE(sticky, catchy)', per = {};
   const rs = await env.DB.prepare(`${GEM_SQL}${genres.length ? ` AND genre IN (${genres.map(() => '?').join(',')})` : ''} ORDER BY ${col} DESC LIMIT ? OFFSET ?`).bind(...genres, limit, offset).all();
   return nicheList(rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
 }
+// YouTube finds: pulled every 6h by scripts/yt/pull.mjs, ranked by sticky.js; played only through the official embed
+const YT_VID = /^[A-Za-z0-9_-]{11}$/, YT_CH = /^UC[A-Za-z0-9_-]{22}$/;
+async function ytTracks(env, genres = [], limit = 120, offset = 0, ch = '') {
+  const per = {}, w = ch ? ' AND ch = ?' : genres.length ? ` AND genre IN (${genres.map(() => '?').join(',')})` : '';
+  const rs = await env.DB.prepare(`SELECT j FROM yt WHERE views <= ${NICHE.plays} AND subs <= ${NICHE.followers}${w} ORDER BY sticky DESC LIMIT ? OFFSET ?`).bind(...(ch ? [ch] : genres), limit, offset).all();
+  return rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(t => t && (ch || (per[t.aid] = (per[t.aid] || 0) + 1) <= 2));
+}
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '11'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '12'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -305,6 +313,18 @@ async function api(req, env, url, ctx) {
   });
   if (p === '/api/m/jamendo' && m === 'GET') { const g = url.searchParams.get('genre') || '', r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
     return cached(req, ctx, 900, async () => ({ tracks: jmList(await jamendo(env, 'tracks', { ...(g ? { tags: jmTag(g) } : {}), limit: 30, offset: 30 * (r % 4), order: 'popularity_month' }), g) })); }
+  if (p === '/api/m/yt' && m === 'GET') { const g = (url.searchParams.get('genre') || '').slice(0, 40), r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
+    return cached(req, ctx, 900, async () => ({ tracks: (await ytTracks(env, g ? [g] : [], 90, 30 * (r % 3))).slice(0, 40) })); }
+  if ((mm = p.match(/^\/api\/m\/(track|radio)\/yt([A-Za-z0-9_-]{11})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
+    const row = await env.DB.prepare('SELECT j, ch, genre FROM yt WHERE id=?').bind(mm[2]).first(), seed = row ? JSON.parse(row.j) : null;
+    if (mm[1] === 'track') return { track: seed };
+    if (!seed) return { tracks: [] };
+    return { tracks: mixRadio(seed, [await ytTracks(env, [], 20, 0, row.ch), await ytTracks(env, [row.genre], 60)]) };
+  });
+  if ((mm = p.match(/^\/api\/m\/artist\/yc(UC[A-Za-z0-9_-]{22})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
+    const ts = await ytTracks(env, [], 50, 0, mm[1]);
+    return { tracks: ts, artist: ts[0] ? { name: ts[0].a, f: ts[0].f, n: ts.length, loc: '' } : null };
+  });
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
   if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
     const [ts, u] = await Promise.all([audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' }), audius('/users/' + mm[1]).catch(() => null)]);
@@ -340,8 +360,9 @@ async function api(req, env, url, ctx) {
         .concat(gs.slice(0, ms.length ? 1 : 2).map(g => soft('/tracks/search', { genre: g, limit: 25, offset: 25 * (r % 3), sort_method: 'recent' }))); // small new artists even before moods are known
       // last list: scored hidden gems in the listener's genres from D1 (already slim and niche-checked)
       const gems = gs.length ? gemTracks(env, ['catchy', 'party', 'chill'][r % 3], gs.slice(0, 2), 30, 15 * (r % 4)).catch(() => []) : [];
-      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems]);
-      const norm = lists.map((l, i) => i === lists.length - 1 ? l : nicheList(l)), out = [], seen = new Set();
+      const yts = gs.length ? ytTracks(env, gs.slice(0, 2), 20, 10 * (r % 4)).catch(() => []) : []; // sticky YouTube finds, also pre-slim
+      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems, yts]);
+      const norm = lists.map((l, i) => i >= lists.length - 2 ? l : nicheList(l)), out = [], seen = new Set();
       for (let i = 0; out.length < 250 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
       return { tracks: out, ...(failed ? { _ttl: 60 } : {}) };
     });
@@ -364,6 +385,25 @@ async function api(req, env, url, ctx) {
       await env.DB.prepare(GEM_FILL).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
     }
+    if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${NICHE.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
+    if (p === '/api/gems/yt' && m === 'POST') { // rows from scripts/yt/pull.mjs: public stats only, score computed here
+      const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0));
+      const rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && num(r.views) <= NICHE.plays && num(r.subs) <= NICHE.followers).slice(0, 50);
+      if (!rows.length) return json({ loaded: 0 });
+      const evs = Object.fromEntries((await env.DB.prepare(`SELECT * FROM ev WHERE id IN (${rows.map(() => '?').join(',')})`).bind(...rows.map(r => 'yt' + r.vid)).all()).results.map(e => [e.id, e]));
+      const st = env.DB.prepare('INSERT INTO yt(id, ch, genre, j, meta, sticky, views, subs, t) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET j=excluded.j, genre=excluded.genre, meta=excluded.meta, sticky=excluded.sticky, views=excluded.views, subs=excluded.subs');
+      const sc = env.DB.prepare('INSERT INTO ytch(id, genre, subs, seen) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET subs=excluded.subs, seen=excluded.seen');
+      const ops = [];
+      for (const r of rows) {
+        const mt = stickyMeta({ views: num(r.views), likes: num(r.likes), comments: num(r.comments), subs: num(r.subs), days: Math.max(1, Number(r.days) || 1) });
+        const j = { id: 'yt' + r.vid, yt: r.vid, t: s(r.t, 200), a: s(r.cn, 120) || 'Unknown', aid: 'yc' + r.ch, art: `https://i.ytimg.com/vi/${r.vid}/hqdefault.jpg`, d: num(r.d), g: s(r.g, 40), m: '', tags: [], p: num(r.views), f: num(r.subs) };
+        ops.push(st.bind(r.vid, r.ch, j.g, JSON.stringify(j), mt, blend(mt, evs['yt' + r.vid]), j.p, j.f, Number(r.pub) || now));
+        if (mt >= 40) ops.push(sc.bind(r.ch, j.g, j.f, now)); // good channel: the job pulls its next uploads cheaply
+      }
+      await env.DB.batch(ops);
+      await env.DB.prepare('DELETE FROM yt WHERE t < ?').bind(now - 120 * DAY).run();
+      return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM yt').first()).n });
+    }
     return json({ error: 'not found' }, 404);
   }
   if (p === '/api/test/outbox' && m === 'GET') { // e2e only: needs the TEST_KEY secret
@@ -380,7 +420,7 @@ async function api(req, env, url, ctx) {
     for (const u of all) { const pr = await open(env, u.id, u.profile).catch(() => null); if (/@example\.com$/i.test((pr && pr.email) || '')) ids.push(u.id); }
     const orphan = 'SELECT COUNT(*) AS n FROM sessions WHERE user_id NOT IN (SELECT id FROM users)';
     if (m === 'POST') {
-      for (const id of ids) await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id', 'donations WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(id)));
+      for (const id of ids) await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'evu WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id', 'donations WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(id)));
       await env.DB.batch([env.DB.prepare("DELETE FROM outbox WHERE to_addr LIKE '%@example.com'"), env.DB.prepare('DELETE FROM sessions WHERE user_id NOT IN (SELECT id FROM users)'),
         env.DB.prepare('DELETE FROM userdata WHERE user_id NOT IN (SELECT id FROM users)'), env.DB.prepare('DELETE FROM accounts WHERE user_id NOT IN (SELECT id FROM users)')]);
     }
@@ -479,6 +519,18 @@ async function api(req, env, url, ctx) {
     else if (body.w < 0) await env.DB.prepare('DELETE FROM likes WHERE uid=? AND song=?').bind(who, body.song).run();
     return json({ ok: true });
   }
+  if (p === '/api/m/ev' && m === 'POST') { // stickiness signal: each listener counts once per song per kind
+    const k = { start: 'starts', full: 'full', skip: 'skips', rep: 'reps', save: 'saves' }[body.k], id = String(body.id || '');
+    if (!uid || !k) return json({ ok: false });
+    const isYt = /^yt[A-Za-z0-9_-]{11}$/.test(id); if (!isYt && !TRACK_ID.test(id)) return json({ ok: false });
+    const base = isYt ? await env.DB.prepare('SELECT meta b FROM yt WHERE id=?').bind(id.slice(2)).first() : await env.DB.prepare('SELECT catchy b FROM gems WHERE id=?').bind(id).first();
+    if (!base) return json({ ok: true }); // only scored catalog songs keep counts
+    const fresh = await env.DB.prepare('INSERT OR IGNORE INTO evu(uid, id, k) VALUES(?,?,?)').bind(uid, id, k).run();
+    if (!fresh.meta.changes) return json({ ok: true });
+    const e = await env.DB.prepare(`INSERT INTO ev(id, ${k}) VALUES(?, 1) ON CONFLICT(id) DO UPDATE SET ${k} = ${k} + 1 RETURNING *`).bind(id).first();
+    await env.DB.prepare(isYt ? 'UPDATE yt SET sticky=? WHERE id=?' : 'UPDATE gems SET sticky=? WHERE id=?').bind(blend(base.b, e), isYt ? id.slice(2) : id).run();
+    return json({ ok: true });
+  }
   if (p === '/api/co' && m === 'GET') {
     const ks = (url.searchParams.get('k') || '').split('\n').filter(keyOk).slice(0, 20);
     if (!ks.length) return json({ pairs: [], totals: {} });
@@ -494,7 +546,7 @@ async function api(req, env, url, ctx) {
   if (p === '/api/forget' && m === 'POST') {
     const who = uid || (GUEST.test(body.uid || '') && !USER.test(body.uid) ? body.uid : null);
     if (!who) return json({ error: 'bad input' }, 400);
-    await env.DB.prepare('DELETE FROM likes WHERE uid=?').bind(who).run();
+    await env.DB.batch(['likes', 'evu'].map(tb => env.DB.prepare(`DELETE FROM ${tb} WHERE uid=?`).bind(who)));
     return json({ ok: true });
   }
 
@@ -541,7 +593,7 @@ async function api(req, env, url, ctx) {
     return json({ name: res.name, tracks: found, asked: items.length });
   }
   if (p === '/api/me' && m === 'DELETE') {
-    await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(uid)));
+    await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'evu WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(uid)));
     return json({ ok: true }, 200, { 'set-cookie': setCookie('', 0) });
   }
   return json({ error: 'not found' }, 404);

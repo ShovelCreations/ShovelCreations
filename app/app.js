@@ -292,7 +292,7 @@ function onboard(step = 'start', ctx = {}) {
     const off = k => !im[k] ? `<p class="banner"><span>${k === 'spotify' ? 'Spotify' : 'YouTube'} import isn't switched on yet. Paste your song list instead.</span></p>` : '';
     el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Import a playlist</h1>
       <p class="muted">We find each song on Niche. Niche plays independent artists, so some big-label songs may be missing.</p>
-      ${im.spotify || im.youtube ? `<div class="genres">${tab('spotify', 'Spotify')}${tab('youtube', 'YouTube')}${tab('text', 'Paste a list')}</div>` : ''}
+      ${im.spotify || im.youtube ? `<div class="genres">${im.spotify ? tab('spotify', 'Spotify') : ''}${im.youtube ? tab('youtube', 'YouTube') : ''}${tab('text', 'Paste a list')}</div>` : ''}
       <form id="f" style="max-width:560px">${kind === 'text' ? `<label class="field"><span>One song per line: Artist - Title</span><textarea name="text" required placeholder="Artist - Song title"></textarea></label>`
         : `${off(kind)}<label class="field"><span>${kind === 'spotify' ? 'Spotify' : 'YouTube'} playlist link</span><input name="url" type="url" required ${im[kind] ? '' : 'disabled'} placeholder="https://"></label>`}
       <div class="err" id="ferr"></div><button class="btn" id="imp-go" ${kind !== 'text' && !im[kind] ? 'disabled' : ''}>Import</button></form><div id="imp-res"></div></div>`;
@@ -352,7 +352,7 @@ function viewHome(main) {
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
@@ -379,6 +379,8 @@ function viewHome(main) {
     put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
   });
   if (g[0]) getTracks('/api/m/jamendo?genre=' + encodeURIComponent(g[0]) + '&r=' + ROT).then(ts => { S.lists.jm = ts; if (ts.length >= 3) put('h-jm', cardRow(`Free ${g[0]} from Jamendo`, ts, 'jm')); }).catch(() => {});
+  getTracks('/api/m/yt?genre=' + encodeURIComponent(g[0] || '') + '&r=' + ROT).then(ts => ts.length >= 3 || !g[0] ? ts : getTracks('/api/m/yt?r=' + ROT))
+    .then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 4 }); S.lists.yt = l; if (l.length >= 3) put('h-yt', cardRow('Catchy new finds on YouTube', l, 'yt')); }).catch(() => {});
   getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending now', ts, 'trend', '#/genre/')); }).catch(() => {});
   for (const [k, sort] of [['gems', 'catchy'], ['party', 'party'], ['chill', 'chill']]) {
     getTracks('/api/m/gems?sort=' + sort).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 6 }); S.lists[k] = l; put('h-' + k, cardRow(GEMS[sort].title, l, k, '#/gems/' + sort)); }).catch(() => {});
@@ -603,7 +605,7 @@ function trackMenu(t, extra = []) {
 // ---------- player ----------
 function like(t) {
   if (!t) return;
-  const on = toggleLike(S.data, t); save();
+  const on = toggleLike(S.data, t); save(); if (on) ev(t, 'save');
   api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: on ? 1 : -1 } }).catch(() => {});
   toast(on ? 'Added to Liked songs' : 'Removed from Liked songs');
   refreshLikes();
@@ -618,9 +620,11 @@ function playList(list, i, ctx) {
 }
 const STREAM = id => /^jm\d+$/.test(id) ? `https://mp3l.jamendo.com/?trackid=${id.slice(2)}&format=mp31` : `https://api.audius.co/v1/tracks/${encodeURIComponent(id)}/stream?app_name=niche`;
 let failCount = 0;
+// stickiness signals for scored songs (server counts each listener once per song per kind)
+const ev = (t, k) => { if (S.user && t && (t.yt || /^\d+$|^[A-Za-z0-9]{4,20}$/.test(t.id)) && !/^jm/.test(t.id)) api('/api/m/ev', { method: 'POST', body: { id: t.id, k } }).catch(() => {}); };
 function startCur() {
   const t = Q.cur(); if (!t) return;
-  audio.load(t);
+  audio.load(t); ev(t, 'start');
   pushRecent(S.data, t); save();
   $('#mini').hidden = false; $('#shell').classList.add('playing');
   updateMeta(); markCurrent();
@@ -667,8 +671,9 @@ function closeNp() { $('#np').hidden = true; }
 const toggle = () => { if (!Q.cur()) return; if (audio.paused) { if (!audio.src) startCur(); else audio.play().catch(() => {}); } else audio.pause(); };
 const next = (auto = false) => { // skip (<30%) and full play (80%+ or ended) both teach the recs
   const frac = auto ? 1 : audio.duration > 0 ? audio.currentTime / audio.duration : -1;
-  if (frac >= 0 && (noteSkip(S.data, Q.cur(), frac) || notePlay(S.data, Q.cur(), frac))) save(); const t = Q.next(auto); if (t) { if (auto && Q.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); } else startCur(); } else if (auto) { audio.pause(); syncPlay(); } };
-const prev = () => { if (audio.currentTime > 3) { audio.currentTime = 0; return; } if (Q.prev()) startCur(); };
+  if (frac >= 0.8) ev(Q.cur(), 'full'); else if (frac >= 0 && frac < 0.3) ev(Q.cur(), 'skip');
+  if (frac >= 0 && (noteSkip(S.data, Q.cur(), frac) || notePlay(S.data, Q.cur(), frac))) save(); const t = Q.next(auto); if (t) { if (auto && Q.repeat === 'one') { ev(t, 'rep'); audio.currentTime = 0; audio.play().catch(() => {}); } else startCur(); } else if (auto) { audio.pause(); syncPlay(); } };
+const prev = () => { if (audio.currentTime > 3) { if (audio.duration > 0 && audio.currentTime / audio.duration > 0.5) ev(Q.cur(), 'rep'); audio.currentTime = 0; return; } if (Q.prev()) startCur(); };
 let seeking = false;
 function wirePlayer() {
   $('#mini-play').onclick = toggle; $('#np-play').onclick = toggle;

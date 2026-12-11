@@ -11,10 +11,19 @@ CREATE TABLE IF NOT EXISTS shared(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bl
 CREATE INDEX IF NOT EXISTS shared_user ON shared(user_id);
 CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT, subject TEXT, body TEXT, t INTEGER);
 CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, user_id TEXT, amount INTEGER, currency TEXT, live INTEGER, t INTEGER);
-CREATE TABLE IF NOT EXISTS gems(id TEXT PRIMARY KEY, raw TEXT NOT NULL, genre TEXT, catchy REAL, party REAL, chill REAL, plays INTEGER, t INTEGER, j TEXT, f INTEGER);
+CREATE TABLE IF NOT EXISTS gems(id TEXT PRIMARY KEY, raw TEXT NOT NULL, genre TEXT, catchy REAL, party REAL, chill REAL, plays INTEGER, t INTEGER, j TEXT, f INTEGER, sticky REAL);
 -- older DBs (2026-12-09): ALTER TABLE gems ADD COLUMN j TEXT; ALTER TABLE gems ADD COLUMN f INTEGER;
 CREATE INDEX IF NOT EXISTS gems_catchy ON gems(genre, catchy);
 CREATE INDEX IF NOT EXISTS gems_party ON gems(genre, party);
 CREATE INDEX IF NOT EXISTS gems_chill ON gems(genre, chill);
 -- owner-only OrbBeat row: YouTube videos seen in the channel's RSS feed
 CREATE TABLE IF NOT EXISTS orb(vid TEXT PRIMARY KEY, t TEXT, pub INTEGER, ok INTEGER, chk INTEGER); -- ok = embedding allowed (oEmbed), chk = last check
+-- YouTube finds (scripts/yt/pull.mjs every 6h): small channels' songs, played only through the YouTube embed
+CREATE TABLE IF NOT EXISTS yt(id TEXT PRIMARY KEY, ch TEXT, genre TEXT, j TEXT, meta REAL, sticky REAL, views INTEGER, subs INTEGER, t INTEGER);
+CREATE INDEX IF NOT EXISTS yt_genre ON yt(genre, sticky);
+CREATE INDEX IF NOT EXISTS yt_ch ON yt(ch);
+CREATE TABLE IF NOT EXISTS ytch(id TEXT PRIMARY KEY, genre TEXT, subs INTEGER, seen INTEGER); -- channels to keep pulling new uploads from
+-- what Niche listeners do with each song (feeds the stickiness score in sticky.js)
+CREATE TABLE IF NOT EXISTS ev(id TEXT PRIMARY KEY, starts INTEGER DEFAULT 0, full INTEGER DEFAULT 0, skips INTEGER DEFAULT 0, reps INTEGER DEFAULT 0, saves INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS evu(uid TEXT, id TEXT, k TEXT, PRIMARY KEY(uid, id, k)) WITHOUT ROWID;
+-- older DBs (2026-12-10): ALTER TABLE gems ADD COLUMN sticky REAL;

@@ -1,0 +1,19 @@
+# Every 6 hours: pull new small-artist songs from YouTube (metadata only, played via the official embed) and score them in the app.
+name: Pull YouTube finds
+on:
+  schedule: [{ cron: '47 */6 * * *' }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: yt, cancel-in-progress: false }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/yt/pull.mjs
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GEMS_KEY: ${{ secrets.GEMS_KEY }}
