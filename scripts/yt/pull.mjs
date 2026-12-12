@@ -5,7 +5,7 @@ const KEY = process.env.YOUTUBE_API_KEY, GEMS = process.env.GEMS_KEY, BASE = pro
 if (!KEY || !GEMS) { console.error('need YOUTUBE_API_KEY and GEMS_KEY'); process.exit(1); }
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
 const Q = { 'Hip-Hop/Rap': 'hip hop', 'R&B/Soul': 'r&b soul', 'Drum & Bass': 'drum and bass', 'Lo-Fi': 'lofi', Soundtrack: 'cinematic soundtrack' };
-const BAD = /#shorts|full album|\bmix\b|compilation|\bhours?\b|podcast|tutorial|reaction|\blive\b|type beat|slowed|reverb|sped up|nightcore|karaoke|lyrics? video|1 hour|playlist/i;
+const BAD = /#shorts|full album|\bmix\b|compilation|\bhours?\b|podcast|tutorial|reaction|\blive\b|type beat|slowed|reverb|sped up|nightcore|karaoke|lyrics? video|1 hour|playlist|effects?\b|sponsored|logo|cocomelon|csupo|nursery|kids? songs?|preview \d|8d audio|bass boosted/i;
 const DAY = 864e5, now = Date.now(), run = Math.floor(now / (6 * 36e5));
 let units = 0;
 
@@ -42,7 +42,7 @@ for (let i = 0; i < ids.length; i += 50) {
   const r = await yt('videos', { part: 'snippet,statistics,contentDetails,status', id: ids.slice(i, i + 50).join(','), maxResults: '50' });
   for (const v of r.items || []) {
     const s = v.snippet || {}, st = v.status || {}, cd = v.contentDetails || {}, d = secs(cd.duration), views = +(v.statistics || {}).viewCount || 0;
-    if (!st.embeddable || st.privacyStatus !== 'public' || s.liveBroadcastContent !== 'none' || s.categoryId !== '10') continue;
+    if (!st.embeddable || st.privacyStatus !== 'public' || s.liveBroadcastContent !== 'none' || s.categoryId !== '10' || st.madeForKids) continue;
     if (d < 90 || d > 600 || views > 1e6 || BAD.test(s.title || '')) continue;
     if (cd.regionRestriction && ((cd.regionRestriction.blocked || []).includes('US') || (cd.regionRestriction.allowed && !cd.regionRestriction.allowed.includes('US')))) continue;
     vids.push({ v, d, views });

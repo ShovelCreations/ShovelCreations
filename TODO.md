@@ -3,6 +3,7 @@
 ## Now
 - Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
+- yt.yml pulls new small-channel YouTube music every 6h (YOUTUBE_API_KEY + GEMS_KEY secrets, ~1k quota units/run); 180 songs on 2026-12-12. Sticky score = sticky.js (likes/talk/reach/pace + in-app plays). Watch for junk titles; extend BAD in scripts/yt/pull.mjs.
 - Free plan 10ms CPU: recs and PBKDF2 signup sit near the limit; heavy eval runs cause brief 1102s. Run e2e with BASE_URL=preview (local dev has no gems/keys).
 
 ## Next up

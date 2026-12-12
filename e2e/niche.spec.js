@@ -52,6 +52,10 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   // hidden-gem rows (catchiness-scored, few plays) + their show-all page
   for (const k of ['gems', 'party', 'chill']) await expect(page.locator(`#h-${k} [data-ctx] .card`).first()).toBeVisible();
   await expect(page.locator('#h-gems h2')).toContainText('Hidden bangers');
+  // YouTube finds row: auto-pulled + sticky-scored
+  await expect(page.locator('#h-yt .card, #h-yt .tr, #h-yt [data-i]').first()).toBeVisible();
+  await page.locator('#h-yt').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/${info.project.name}-yt.png` });
   await page.locator('#h-gems h2 a').click();
   await expect(page.locator('#main h1')).toHaveText('Hidden bangers');
   await expect(page.locator('#lt .tr, #lt > *').first()).toBeVisible();
