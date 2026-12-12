@@ -242,7 +242,7 @@ function onboard(step = 'start', ctx = {}) {
     el.innerHTML = `<div class="ob-wrap"><div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
       <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Bring a playlist you already love, or tell us what you're into.</p>
       <div class="ob-choices"><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">${S.cfg.imports.spotify || S.cfg.imports.youtube ? 'From ' + [S.cfg.imports.spotify && 'Spotify', S.cfg.imports.youtube && 'YouTube'].filter(Boolean).join(', ') + ', or a list of songs.' : 'Paste a list of songs you love.'}</span></button>
-      <button class="ob-choice" id="ob-genres">${I('spark')}<b>Take the taste test</b><span class="muted">Pick a few styles, then love or pass on 10 short clips.</span></button></div>
+      <button class="ob-choice" id="ob-genres">${I('spark')}<b>Take the taste test</b><span class="muted">Pick a few styles, then dig it or toss it on 10 short clips.</span></button></div>
       <p><button class="link" id="ob-skip">Skip for now</button></p></div>`;
     $('#ob-import').onclick = () => onboard('import'); $('#ob-genres').onclick = () => onboard('genres');
     $('#ob-skip').onclick = () => finish();
@@ -257,9 +257,9 @@ function onboard(step = 'start', ctx = {}) {
   } else if (step === 'songs') {
     // taste test: one short clip at a time, love it or pass; the next clip adapts to the answers (core nextTaste)
     const N = 10, answers = [], clip = new Audio(); let pool = [], cur = null, stopAt = 0;
-    el.innerHTML = `<div class="ob-wrap tt"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Love it or pass?</h1><p class="muted" id="tt-n">Listen to a bit of each song.</p>
+    el.innerHTML = `<div class="ob-wrap tt"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Dig it or toss it?</h1><p class="muted" id="tt-n">Listen to a bit of each song.</p>
       <div class="tt-card" id="tt-card"><div class="spin"></div></div>
-      <div class="tt-btns"><button class="tt-b" id="tt-pass" disabled>${I('x')}Pass</button><button class="tt-b love" id="tt-love" disabled>${I('heart')}Love it</button></div>
+      <div class="tt-btns"><button class="tt-b" id="tt-pass" disabled>${I('toss')}Toss it</button><button class="tt-b love" id="tt-love" disabled>${I('shovel')}Dig it</button></div>
       <p class="tt-end"><button class="link" id="tt-done" hidden>Finish now</button></p></div>`;
     $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => { clip.pause(); onboard('genres'); };
     const done = () => {
@@ -541,7 +541,7 @@ function listView(main, { title, sub, tracks, ctx, cover, actions = '', extra, e
   const s = $('#l-shuf', main); if (s) s.onclick = () => { Q.shuffle = true; playList(tracks, Math.floor(Math.random() * tracks.length), ctx); };
 }
 function viewLiked(main) { listView(main, { title: 'Liked songs', sub: 'Playlist', tracks: S.data.likes, ctx: 'liked', cover: `<div class="ph cover">${I('heart', true)}</div>`, empty: 'Tap the heart on any song to save it here.' }); }
-function viewRecent(main) { listView(main, { title: 'Recently played', sub: 'History', tracks: S.data.recent, ctx: 'recent', cover: `<div class="ph cover">${I('clock')}</div>` }); }
+function viewRecent(main) { listView(main, { title: 'Recently played', sub: 'History', tracks: S.data.recent, ctx: 'recent', cover: `<div class="ph cover">${I('clock')}</div>`, empty: 'Songs you play show up here.' }); }
 function viewGenre(main, g) {
   main.innerHTML = '<div class="spin"></div>';
   getTracks('/api/m/trending?genre=' + encodeURIComponent(g || '')).then(ts => listView(main, { title: g || 'Trending', sub: 'Trending this week', tracks: ts, ctx: 'genre:' + g, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(g || 'x')} 70% 45%),hsl(${(hue(g || 'x') + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
@@ -630,7 +630,7 @@ function viewSettings(main) {
     ${S.cfg.donate ? '<section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>' : ''}
     <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API, and Creative Commons songs from <a class="link" href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>.</p>
       <p style="margin:12px 0 0"><a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
-    <section class="set-sec"><div class="set-row"><button class="btn ghost" id="signout">Sign out</button><button class="link" id="del-acct" style="color:#ff5a5a">Delete account</button></div></section>`;
+    <section class="set-sec"><div class="set-row"><button class="btn ghost" id="signout">Sign out</button><button class="link" id="del-acct" style="color:#ff5a5a;padding:12px 4px">Delete account</button></div></section>`;
   bindVerify(main);
   $$('[data-th]', main).forEach(b => b.onclick = () => { setTheme(b.dataset.th); $$('[data-th]', main).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#set-rename', main).onclick = () => openSheet(`<h3>Your name</h3><form id="rn"><label class="field"><input name="n" maxlength="60" value="${esc(u.name)}" required></label><div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, () => {
