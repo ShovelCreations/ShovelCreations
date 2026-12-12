@@ -15,7 +15,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14', radio: 'M4 9h16v11H4zM8 9l9-5M8 15a2 2 0 1 0 0-.01M14 13h3M14 16h3', down: 'M6 9l6 6 6-6', dots: 'M5 12h.01M12 12h.01M19 12h.01',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', share: 'M4 12v7h16v-7M12 3v12M7 8l5-5 5 5', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', check: 'M5 12l5 5 9-10', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  up: 'M6 15l6-6 6 6', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', toss: 'M9 3h10v15H9zM5 6.5V21h10',user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
+  up: 'M6 15l6-6 6 6', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', toss: 'M9 3h10v15H9zM5 6.5V21h10', shovel: 'M15 3l6 6M18 6l-7.5 7.5M8.5 11.5l4 4-3 3.5a3 3 0 0 1-4.2.3L4.7 18.7a3 3 0 0 1 .3-4.2z',user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
 };
 const FILLED = new Set(['play', 'pause', 'heart-on']);
 const icon = (n, on) => { const f = FILLED.has(n) || (n === 'heart' && on); return `<svg viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${f ? 0 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n] || ''}"/></svg>`; };
@@ -405,7 +405,7 @@ function viewDig(main, arg) {
   const g = gp.length ? gp.join('/') : (recsQuery(S.data).g[0] || ''), href = (s, x) => `#/dig/${s}/${encodeURIComponent(x)}`;
   main.innerHTML = `<div class="view-h"><h1>Dig</h1></div><p class="muted dig-sub">Hidden gems from small artists, scored for catchiness. Every artist here has under 100k followers.</p>
     <div class="chips dig-v" id="dig-v">${Object.entries(GEMS).map(([k, m]) => `<a class="chip" aria-pressed="${k === sort}" href="${href(k, g)}">${esc(m.title)}</a>`).join('')}</div>
-    <a class="toss-cta" href="#/toss">${I('toss')}<span><b>Digger Toss</b><small class="muted">Swipe right to love, left to pass</small></span></a>
+    <a class="toss-cta" href="#/toss">${I('toss')}<span><b>Dig or Toss</b><small class="muted">Dig it or toss it, one song at a time</small></span></a>
     <div class="chips dig-g" id="dig-g"></div><div id="dig-list"><div class="spin"></div></div>`;
   api('/api/m/gems/genres').then(j => {
     const gs = j.genres || [], el = $('#dig-g', main); if (!el) return;
@@ -420,48 +420,69 @@ function viewDig(main, arg) {
   }).catch(e => { list.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
 }
 
-// Digger Toss: one song card at a time with a short clip; swipe right = love it, left = pass. The deck adapts (core nextToss)
-// and every swipe lands in likes/skips, so Home recs learn from it.
-let toss = null; const tossLog = [];
+// Dig or Toss: one song card at a time with a short clip. Swipe right = dig it (the card gets buried in your pile),
+// left = toss it (flung over your shoulder). The deck adapts (core nextToss); digs = likes, tosses = skips, so Home learns.
+let toss = null; const tossLog = []; let digRun = 0;
 function stopToss() { if (toss) { toss.clip.pause(); toss.clip.removeAttribute('src'); toss = null; } }
+const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch { /* not allowed */ } };
+// quiet swipe sounds from the sound-styles kit (scripts/sfx/sound-style.json): dig = earthy land, toss = whoosh.
+// 3 variants each + slight pitch jitter so repeats never sound copied; muted via niche:sfx
+const sfx = (() => {
+  const on = () => localStorage.getItem('niche:sfx') !== 'off', bank = {};
+  const get = k => (bank[k] = bank[k] || [1, 2, 3].map(i => Object.assign(new Audio(`/app/sfx/${k}${i}.mp3`), { preload: 'auto' })));
+  const play = (k, vol) => { if (!on()) return; try {
+    const a = get(k)[Math.floor(Math.random() * 3)].cloneNode(); a.volume = vol; a.preservesPitch = false; a.playbackRate = 0.94 + Math.random() * 0.12; a.play().catch(() => {});
+  } catch { /* no audio */ } };
+  return { dig: () => play('dig', 0.35), toss: () => play('toss', 0.25), warm: () => { if (on()) { get('dig'); get('toss'); } } };
+})();
 function viewToss(main) {
   if (!audio.paused) { audio.pause(); syncPlay(); }
   const clip = new Audio(), pool = []; let cur = null, stopAt = 0;
-  main.innerHTML = `<div class="view-h"><h1>Digger Toss</h1></div><p class="muted toss-n" id="toss-n"></p>
-    <div class="toss"><div class="toss-deck" id="toss-deck"><div class="spin"></div></div>
-    <div class="tt-btns"><button class="tt-b" id="toss-pass" disabled>${I('x')}Pass</button><button class="tt-b love" id="toss-love" disabled>${I('heart')}Love it</button></div>
+  const sndOn = () => localStorage.getItem('niche:sfx') !== 'off'; sfx.warm();
+  main.innerHTML = `<div class="view-h"><h1>Dig or Toss</h1><button class="chip" id="toss-snd" aria-pressed="${sndOn()}">${sndOn() ? 'Sound on' : 'Sound off'}</button></div><p class="muted toss-n" id="toss-n"></p>
+    <div class="toss"><div class="toss-deck" id="toss-deck"><div class="spin"></div></div><div class="toss-pile" id="toss-pile" aria-hidden="true"></div>
+    <div class="tt-btns"><button class="tt-b toss-b" id="toss-toss" disabled>${I('toss')}Toss it</button><button class="tt-b love toss-b" id="toss-dig" disabled>${I('shovel')}Dig it</button></div>
     <p class="muted toss-taste" id="toss-taste"></p></div>`;
   const deck = $('#toss-deck', main), me = toss = { clip, key: k => k === 'ArrowRight' ? (fling(true), true) : k === 'ArrowLeft' ? (fling(false), true) : k === ' ' ? (clip.paused ? clip.play().catch(() => {}) : clip.pause(), true) : false };
-  const stats = () => { const n = tossLog.length, l = tossLog.filter(a => a.love).length, top = tossTaste(tossLog);
-    $('#toss-n', main).textContent = n ? `${n} tossed · ${l} loved` : 'Swipe right if you love it, left if you don\'t.';
-    $('#toss-taste', main).textContent = top.length ? 'Your taste so far: ' + top.join(', ') : ''; };
-  const fling = love => {
+  $('#toss-snd', main).onclick = e => { const v = !sndOn(); localStorage.setItem('niche:sfx', v ? 'on' : 'off'); e.target.textContent = v ? 'Sound on' : 'Sound off'; e.target.setAttribute('aria-pressed', v); if (v) sfx.dig(); };
+  const stats = () => { const d = tossLog.filter(a => a.love).length, top = tossTaste(tossLog);
+    $('#toss-n', main).textContent = tossLog.length ? `${d} dug · ${tossLog.length - d} tossed` : 'Right if you dig it. Left to toss it.';
+    $('#toss-pile', main).style.setProperty('--h', Math.min(d, 30));
+    $('#toss-taste', main).textContent = top.length ? 'Your dig pile: ' + top.join(', ') : ''; };
+  const pop = msg => { const p = document.createElement('div'); p.className = 'toss-pop'; p.textContent = msg; deck.append(p); setTimeout(() => p.remove(), 1400); };
+  const dirt = () => { for (let i = 0; i < 16; i++) { const s = document.createElement('i'); s.className = 'dirt';
+    s.style.cssText = `left:${45 + Math.random() * 10}%;--x:${(Math.random() * 2 - 1) * 150}px;--y:${-(50 + Math.random() * 130)}px;--r:${Math.random() * 540}deg;--s:${0.6 + Math.random()}`;
+    deck.append(s); setTimeout(() => s.remove(), 800); } };
+  const fling = dig => {
     if (!cur || me !== toss) return; const t = cur, c = $('#toss-card', main);
-    tossLog.push({ t, love });
-    if (love) { if (!isLiked(S.data, t.id)) { toggleLike(S.data, t); ev(t, 'save'); api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: 1 } }).catch(() => {}); } }
+    tossLog.push({ t, love: dig });
+    if (dig) { if (!isLiked(S.data, t.id)) { toggleLike(S.data, t); ev(t, 'save'); api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: 1 } }).catch(() => {}); } }
     else { noteSkip(S.data, t, 0); ev(t, 'skip'); }
     save(); stats();
-    if (c) { // old card flies off on top while the next one is already live, so fast taps never get lost
-      c.removeAttribute('id'); c.classList.add('gone'); c.style.transition = 'transform .3s ease-out, opacity .3s';
-      requestAnimationFrame(() => { c.style.transform = `translateX(${love ? 110 : -110}vw) rotate(${love ? 25 : -25}deg)`; c.style.opacity = 0; });
-      setTimeout(() => c.remove(), 320);
+    digRun = dig ? digRun + 1 : 0;
+    if (dig) { sfx.dig(); buzz([12, 40, 18]); dirt(); if ([3, 5, 10, 20].includes(digRun)) pop(`${digRun} digs in a row!`); } else { sfx.toss(); buzz(8); }
+    if (c) { // old card animates out on top while the next one is already live, so fast taps never get lost
+      c.removeAttribute('id'); c.classList.add('gone', dig ? 'dug' : 'tossed'); c.style.transition = ''; c.style.transform = '';
+      c.style.setProperty('--x0', (parseFloat(c.dataset.dx) || 0) + 'px');
+      setTimeout(() => c.remove(), 650);
     }
     next();
   };
   const drag = c => {
-    let x0 = null, dx = 0, moved = false;
+    let x0 = null, dx = 0, moved = false, armed = false;
     const set = v => { c.style.setProperty('--yes', Math.max(0, Math.min(1, v / 100))); c.style.setProperty('--no', Math.max(0, Math.min(1, -v / 100))); };
-    c.onpointerdown = e => { x0 = e.clientX; dx = 0; moved = false; c.style.transition = 'none'; };
-    c.onpointermove = e => { if (x0 === null) return; dx = e.clientX - x0; if (!moved && Math.abs(dx) > 8) { moved = true; c.setPointerCapture(e.pointerId); } if (moved) { c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; set(dx); } };
+    c.onpointerdown = e => { x0 = e.clientX; dx = 0; moved = false; armed = false; c.style.transition = 'none'; };
+    c.onpointermove = e => { if (x0 === null) return; dx = e.clientX - x0; if (!moved && Math.abs(dx) > 8) { moved = true; c.setPointerCapture(e.pointerId); }
+      if (moved) { c.dataset.dx = dx; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; set(dx); if (armed !== Math.abs(dx) > 90) { armed = !armed; if (armed) buzz(6); } } };
     c.onpointerup = c.onpointercancel = () => { if (x0 === null) return; x0 = null; if (moved && Math.abs(dx) > 90) return fling(dx > 0); c.style.transition = 'transform .2s'; c.style.transform = ''; set(0); };
     c.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   };
   const next = () => {
     if (me !== toss) return;
     cur = nextToss(pool, S.data, tossLog);
-    if (!cur) { clip.pause(); deck.innerHTML = '<p class="empty">You tossed every song we have for you right now. New songs land every 6 hours.</p>'; $('#toss-pass').disabled = $('#toss-love').disabled = true; return; }
+    if (!cur) { clip.pause(); deck.innerHTML = '<p class="empty">You dug through the whole pile. Fresh songs get buried here every 6 hours.</p>'; $('#toss-toss').disabled = $('#toss-dig').disabled = true; return; }
     for (const e of [...deck.children]) if (!e.classList.contains('gone')) e.remove();
-    deck.insertAdjacentHTML('afterbegin', `<div class="toss-back"></div><div class="toss-card" id="toss-card" data-id="${esc(cur.id)}"><span class="toss-stamp yes">LOVE</span><span class="toss-stamp no">PASS</span>
+    deck.insertAdjacentHTML('afterbegin', `<div class="toss-back"></div><div class="toss-card" id="toss-card" data-id="${esc(cur.id)}"><span class="toss-stamp yes">DIG IT</span><span class="toss-stamp no">TOSS IT</span>
       <button class="tt-art" id="toss-art" aria-label="Pause or play the clip"><img src="${esc(cur.art)}" alt="" draggable="false"><span class="tt-pp">${I('pause')}</span></button>
       <b>${esc(cur.t)}</b><small>${esc(cur.a)}</small><span class="tt-tags">${esc([cur.m, cur.g].filter(Boolean).join(' · '))}</span><div class="tt-bar"><i id="toss-prog"></i></div></div>`);
     drag($('#toss-card', main));
@@ -471,14 +492,14 @@ function viewToss(main) {
   clip.onloadedmetadata = () => { const d = clip.duration || 0; if (d > 40) clip.currentTime = Math.min(d * 0.35, d - 20); stopAt = clip.currentTime + 15; };
   clip.ontimeupdate = () => { const p = $('#toss-prog', main); if (!stopAt) return; if (p) p.style.width = Math.min(100, 100 - (stopAt - clip.currentTime) / 15 * 100) + '%'; if (clip.currentTime >= stopAt) clip.pause(); };
   clip.onplay = clip.onpause = () => { const pp = $('.toss-card .tt-pp', main); if (pp) pp.innerHTML = I(clip.paused ? 'play' : 'pause'); };
-  $('#toss-love', main).onclick = () => fling(true); $('#toss-pass', main).onclick = () => fling(false);
+  $('#toss-dig', main).onclick = () => fling(true); $('#toss-toss', main).onclick = () => fling(false);
   stats();
   const q = recsQuery(S.data); if (!q.g.length) q.g = topGenres([...S.data.likes, ...S.data.recent]);
   const srcs = [recsUrl(q, '') + ROT, ...['catchy', 'party', 'chill'].map(s => '/api/m/gems?sort=' + s), ...(q.g[0] ? ['/api/m/jamendo?genre=' + encodeURIComponent(q.g[0]) + '&r=' + ROT] : [])];
   Promise.all(srcs.map(u => getTracks(u).catch(() => []))).then(ls => {
     const ids = new Set(); // interleave the sources so the deck mixes recs, gems and Jamendo
     for (let i = 0; ls.some(l => l[i]); i++) for (const l of ls) { const t = l[i]; if (t && !ids.has(t.id)) { ids.add(t.id); pool.push(t); } }
-    if (me !== toss) return; $('#toss-pass', main).disabled = $('#toss-love', main).disabled = false; next();
+    if (me !== toss) return; $('#toss-toss', main).disabled = $('#toss-dig', main).disabled = false; next();
   });
 }
 

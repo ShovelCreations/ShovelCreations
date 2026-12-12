@@ -332,7 +332,8 @@ async function api(req, env, url, ctx) {
   });
   if ((mm = p.match(/^\/api\/m\/radio\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') {
     return cached(req, ctx, 900, async () => {
-      const seed = normTrack(await audius('/tracks/' + mm[1])); if (!seed) return { tracks: [] };
+      // one retry on an Audius blip, then an empty (uncached) list instead of a 500
+      const seed = normTrack(await audius('/tracks/' + mm[1]).catch(() => new Promise(f => setTimeout(f, 400)).then(() => audius('/tracks/' + mm[1]))).catch(() => null)); if (!seed) return { tracks: [] };
       const [byArtist, inGenre, byTag] = await Promise.all([
         seed.aid ? audius(`/users/${seed.aid}/tracks`, { limit: 20, sort: 'plays' }).catch(() => []) : [],
         audius('/tracks/trending', { genre: seed.g, limit: 50 }).catch(() => []),

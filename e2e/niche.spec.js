@@ -61,9 +61,9 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await expect(page.locator('#lt .tr, #lt > *').first()).toBeVisible();
   await page.goBack();
 
-  // Digger Toss: drag right = love, arrow left = pass, Pass button; counter + deck move on
+  // Dig or Toss: drag right = dig it, arrow left = toss it, Toss it button; counter + deck move on
   await nav('toss');
-  await expect(page.locator('#main h1')).toHaveText('Digger Toss');
+  await expect(page.locator('#main h1')).toHaveText('Dig or Toss');
   const card = page.locator('#toss-card');
   await expect(card).toBeVisible();
   const first = await card.getAttribute('data-id'), box = await card.boundingBox();
@@ -72,12 +72,14 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height - 30, { steps: 8 });
   await page.screenshot({ path: `test-results/${info.project.name}-toss.png` });
   await page.mouse.up();
-  await expect(page.locator('#toss-n')).toHaveText('1 tossed · 1 loved');
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: `test-results/${info.project.name}-toss-dig.png` }); // card being buried + dirt burst
+  await expect(page.locator('#toss-n')).toHaveText('1 dug · 0 tossed');
   await expect(card).not.toHaveAttribute('data-id', first);
   await page.keyboard.press('ArrowLeft');
-  await expect(page.locator('#toss-n')).toHaveText('2 tossed · 1 loved');
-  await page.locator('#toss-pass').click();
-  await expect(page.locator('#toss-n')).toHaveText('3 tossed · 1 loved');
+  await expect(page.locator('#toss-n')).toHaveText('1 dug · 1 tossed');
+  await page.locator('#toss-toss').click();
+  await expect(page.locator('#toss-n')).toHaveText('1 dug · 2 tossed');
   await expect(card).toBeVisible();
 
   // Dig: gems catalog by vibe + style, every artist small; then an artist page with real follower count

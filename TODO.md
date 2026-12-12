@@ -16,7 +16,7 @@
 ## Later
 
 ## Done (last 10)
-- 2026-12-12: Digger Toss (#/toss, nav + Dig link): swipe/keys/buttons on 15s clips, deck adapts (core nextToss), right = like + save ev, left = skip; 57 unit, 8 e2e.
+- 2026-12-12: Dig or Toss (#/toss): Dig it (right, like + save) / Toss it (left, skip) on 15s clips, adaptive deck, dirt burst, spin toss, dig pile, streaks, haptics, kit sounds (app/sfx, scripts/sfx style, mute chip), radio seed retry; 57 unit, 8 e2e.
 - 2026-12-10: OrbBeat embedding on (16/16), Jamendo CC source (home row, artist/radio, JAMENDO_ID), YouTube import live (YOUTUBE_API_KEY, orbbeat project), owner test play removed; eval 0.83/0.86/0.56, home 419ms, 8 e2e.
 - 2026-12-10: Fuller + real: 4397 gems (0 big), owner-only OrbBeat row (embeddable videos), old demo page gone, taste test asks likely moods, /api/me one D1 trip; eval 0.805/0.94/0.57, home 420ms, 6 e2e.
 - 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.

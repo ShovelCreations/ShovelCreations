@@ -1,0 +1,33 @@
+{
+ "about": "real stone, wood and gravel, close mic, little music",
+ "mats": {
+  "ui": "stone",
+  "ground": "stone",
+  "debris": "wood",
+  "impact": "wood",
+  "blade": "metal",
+  "shiny": "metal",
+  "soft": "cloth",
+  "breakable": "hollow",
+  "door": "wood"
+ },
+ "ring": 1.0,
+ "tonal": 0.33,
+ "sigamt": 0.35,
+ "airf": 0.88,
+ "weight": 0.72,
+ "pace": 1.0,
+ "tilt": -0.48,
+ "drive": 0.14,
+ "wet": 0.16,
+ "crush": 0.0,
+ "creature": 2.0,
+ "voice": "pluck",
+ "pad": "flute",
+ "scale": "lydian",
+ "root": 67,
+ "sig": "paper",
+ "space": "open",
+ "name": "Niche",
+ "tune": 0.15
+}
