@@ -185,5 +185,24 @@ export function tasteTest(tracks, genres, n = 10, love = () => false) {
   for (let t; answers.length < n && (t = nextTaste(tracks, genres, answers));) answers.push({ t, love: !!love(t) });
   return answers;
 }
+// Digger Toss: endless swipe deck. Leans toward moods/genres swiped right and away from left;
+// every 4th card explores a mood not tried yet. No repeats, no liked songs, no YouTube (embed-only), no artist twice in 6 cards.
+export function nextToss(pool, d, answers = []) {
+  const seen = new Set(answers.map(a => a.t.id)), near = new Set(answers.slice(-6).map(a => a.t.aid)), w = {};
+  for (const a of answers.slice(-20)) for (const k of ['m:' + a.t.m, 'g:' + a.t.g]) w[k] = (w[k] || 0) + (a.love ? 1 : -0.7);
+  const explore = answers.length % 4 === 3;
+  let best = null, bs = -Infinity;
+  for (const t of pool) {
+    if (!t || t.yt || seen.has(t.id) || isLiked(d, t.id) || (t.aid && near.has(t.aid))) continue;
+    const s = explore ? -Math.abs(w['m:' + t.m] || 0) : (w['m:' + t.m] || 0) + 0.5 * (w['g:' + t.g] || 0);
+    if (s > bs) { best = t; bs = s; }
+  }
+  return best;
+}
+// top moods the listener swiped right on (for the "your taste" line)
+export function tossTaste(answers, n = 3) {
+  const c = {}; for (const a of answers) if (a.love && a.t.m) c[a.t.m] = (c[a.t.m] || 0) + 1;
+  return Object.entries(c).sort((x, y) => y[1] - x[1]).slice(0, n).map(e => e[0]);
+}
 // apply the answers: love = like, pass = a skip (teaches what to avoid)
 export function applyTaste(d, answers) { for (const a of answers.slice().reverse()) a.love ? isLiked(d, a.t.id) || toggleLike(d, a.t) : noteSkip(d, a.t, 0); return d; }

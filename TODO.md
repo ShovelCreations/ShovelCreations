@@ -16,6 +16,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-12: Digger Toss (#/toss, nav + Dig link): swipe/keys/buttons on 15s clips, deck adapts (core nextToss), right = like + save ev, left = skip; 57 unit, 8 e2e.
 - 2026-12-10: OrbBeat embedding on (16/16), Jamendo CC source (home row, artist/radio, JAMENDO_ID), YouTube import live (YOUTUBE_API_KEY, orbbeat project), owner test play removed; eval 0.83/0.86/0.56, home 419ms, 8 e2e.
 - 2026-12-10: Fuller + real: 4397 gems (0 big), owner-only OrbBeat row (embeddable videos), old demo page gone, taste test asks likely moods, /api/me one D1 trip; eval 0.805/0.94/0.57, home 420ms, 6 e2e.
 - 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.
@@ -24,4 +25,3 @@
 - 2026-12-08: Production pass: home 836→428ms (Pixel 7, scripts/bench.cjs), taste tests, artist spread, 62 test users purged (/api/test/purge), e2e cleans up.
 - 2026-12-08: gems.yml Action scores only new Audius songs every 6h into D1 (bffed2d).
 - 2026-12-07: Hidden bangers / Party picks / Chill finds rows, real member number (bd7f245).
-- 2026-12-06: Niche music app at /app/ (auth, onboarding, player, playlists, PWA) on preview niche-app; build/lint/36 unit/4 e2e pass.
