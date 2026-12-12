@@ -268,3 +268,24 @@ test('Jamendo song plays from its artist page', async ({ page }, info) => {
   await expect.poll(() => page.evaluate(() => document.querySelector('#audio').currentTime), { timeout: 15000 }).toBeGreaterThan(0.5);
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('Get the app: home banner, install page, hide banner', async ({ page }, info) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', `e2e+g${Date.now()}-${info.project.name}@example.com`);
+  await page.fill('input[name=password]', 'testpass123');
+  await page.click('#auth-go');
+  await page.click('#ob-skip');
+  await page.locator('.get-bar a').click();
+  await expect(page.locator('#main h1')).toHaveText('Get the Niche app');
+  await expect(page.locator('#get-go, .get-steps').first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath('get.png') });
+  await page.goto('/app/#/home');
+  await page.click('#get-x');
+  await expect(page.locator('.get-bar')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#main h1')).toBeVisible();
+  await expect(page.locator('.get-bar')).toHaveCount(0);
+  expect(errors, errors.join('\n')).toEqual([]);
+});

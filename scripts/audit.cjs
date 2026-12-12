@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs'), path = require('path');
 const BASE = process.env.BASE_URL || 'https://niche-app.zingerergie.workers.dev';
 const OUT = path.join(process.env.TEMP || '/tmp', 'audit'); fs.mkdirSync(OUT, { recursive: true });
-const ROUTES = ['home', 'dig', 'toss', 'search', 'library', 'liked', 'recent', 'settings', 'genre/Electronic', 'mood/chill', 'gems/hidden', 'playlist/nope'];
+const ROUTES = ['home', 'dig', 'toss', 'search', 'library', 'liked', 'recent', 'settings', 'genre/Electronic', 'mood/chill', 'gems/hidden', 'playlist/nope', 'get'];
 const CHECK = () => {
   const out = [], vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const name = e => (e.getAttribute('aria-label') || e.getAttribute('title') || e.textContent || '').trim() || e.querySelector('img[alt]')?.alt;

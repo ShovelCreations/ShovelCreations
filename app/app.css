@@ -123,6 +123,15 @@ i[data-i] svg{width:100%;height:100%}
 .toss-stamp.no{right:24px;color:#ff4d5e;transform:rotate(14deg);opacity:var(--no)}
 .toss-taste{text-align:center;min-height:20px}
 .toss-cta{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,var(--acc),hsl(330 70% 45%));color:#140804;text-decoration:none}
+.get-bar{display:flex;align-items:center;gap:6px;margin:0 0 16px;padding:6px 6px 6px 14px;border-radius:14px;background:var(--bg2);border:1px solid var(--bg3)}
+.get-bar a{flex:1;display:flex;align-items:center;gap:12px;color:var(--tx);text-decoration:none;padding:6px 0}.get-bar a>svg{color:var(--acc);flex:none}.get-bar span{display:flex;flex-direction:column}
+.get-wrap{max-width:520px;margin:24px auto;text-align:center}.get-wrap h1{margin:12px 0 8px}
+.get-logo{width:72px;height:72px;margin:0 auto;border-radius:20px;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),hsl(330 70% 45%));color:#140804}.get-logo svg{width:36px;height:36px}
+.get-btn{margin:16px auto;font-size:17px;padding:14px 28px}
+.get-steps{text-align:left;margin:20px auto;padding:16px 16px 16px 36px;border-radius:14px;background:var(--bg2);line-height:1.7}
+.get-ok{display:flex;gap:8px;justify-content:center;align-items:center;color:var(--acc);font-weight:650;margin:18px 0}
+.get-why{text-align:left;color:var(--tx2);margin:16px auto 20px;padding-left:22px;line-height:1.8}
+@media (max-width:760px){.desk-only{display:none!important}}
 .toss-cta span{display:flex;flex-direction:column}.toss-cta small{color:#140804cc}
 @media (max-width:760px){.toss-card .tt-art{max-width:min(260px,34vh)}}
 .pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:18px 0}

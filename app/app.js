@@ -15,7 +15,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14', radio: 'M4 9h16v11H4zM8 9l9-5M8 15a2 2 0 1 0 0-.01M14 13h3M14 16h3', down: 'M6 9l6 6 6-6', dots: 'M5 12h.01M12 12h.01M19 12h.01',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', share: 'M4 12v7h16v-7M12 3v12M7 8l5-5 5 5', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', check: 'M5 12l5 5 9-10', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  up: 'M6 15l6-6 6 6', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', toss: 'M9 3h10v15H9zM5 6.5V21h10', shovel: 'M15 3l6 6M18 6l-7.5 7.5M8.5 11.5l4 4-3 3.5a3 3 0 0 1-4.2.3L4.7 18.7a3 3 0 0 1 .3-4.2z',user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
+  up: 'M6 15l6-6 6 6', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', toss: 'M9 3h10v15H9zM5 6.5V21h10', get: 'M12 3v12M7 10l5 5 5-5M5 20h14', shovel: 'M15 3l6 6M18 6l-7.5 7.5M8.5 11.5l4 4-3 3.5a3 3 0 0 1-4.2.3L4.7 18.7a3 3 0 0 1 .3-4.2z',user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
 };
 const FILLED = new Set(['play', 'pause', 'heart-on']);
 const icon = (n, on) => { const f = FILLED.has(n) || (n === 'heart' && on); return `<svg viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${f ? 0 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n] || ''}"/></svg>`; };
@@ -162,7 +162,7 @@ function route() {
   show('shell'); closeNp(); stopToss();
   $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist'].includes(name) ? 'library' : name || 'home')));
   const main = $('#main'); main.scrollTop = 0;
-  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig, toss: viewToss };
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig, toss: viewToss, get: viewGet };
   (views[name] || viewHome)(main, arg);
   renderSidePl();
   paint();
@@ -346,14 +346,40 @@ function bindVerify(main) { const b = $('#vb-resend', main); if (b) b.onclick = 
 
 // new mix each app open: rotation picks a different server slice, jitter reshuffles close scores, fresh pushes down songs just heard
 const ROT = window.__rot ?? Math.floor(Math.random() * 12);
+// install as an app (PWA): Chrome/Edge/Android give a prompt event; iPhone and Mac Safari use Add to Home Screen / Add to Dock
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (location.hash === '#/get') route(); });
+addEventListener('appinstalled', () => { installEvt = null; toast('Niche is installed. Find it with your other apps.', 4000); if (location.hash === '#/get') route(); });
+const getBanner = () => standalone() || localStorage.getItem('niche:getx') ? '' :
+  `<div class="get-bar"><a href="#/get">${I('get')}<span><b>Get the Niche app</b><small class="muted">Free on your computer or phone. No store needed.</small></span></a><button class="ib" id="get-x" aria-label="Hide this">${I('x')}</button></div>`;
+function viewGet(main) {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  const ff = /Firefox|FxiOS/.test(ua), safari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|FxiOS/.test(ua), mac = /Macintosh/.test(ua) && !ios;
+  const steps = ios ? (safari ? ['Tap the Share button at the bottom of Safari.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. Niche is now on your home screen.'] : ['Open this page in <b>Safari</b>.', 'Tap Share, then <b>Add to Home Screen</b>.'])
+    : android ? ['Tap the <b>⋮</b> menu at the top right of Chrome.', 'Tap <b>Install app</b> (or <b>Add to Home screen</b>).', 'Tap <b>Install</b>. Niche shows up with your other apps.']
+    : ff ? ['Firefox cannot install web apps.', 'Open this page in <b>Chrome</b> or <b>Edge</b>, then come back here.'] : mac && safari ? ['In the Safari menu bar, click <b>File</b>.', 'Click <b>Add to Dock</b>.']
+    : ['Click the install icon at the right end of the address bar.', 'Or open the browser menu and pick <b>Install Niche</b> (Edge: <b>Apps → Install this site as an app</b>).', 'Niche opens in its own window and goes in your Start menu or Dock.'];
+  main.innerHTML = `<div class="get-wrap"><div class="get-logo">${I('get')}</div><h1>Get the Niche app</h1>
+    <p class="muted">Free on Windows, Mac, Chromebook, Android and iPhone. No app store, no download file, nothing to pay.</p>
+    ${standalone() ? `<p class="get-ok">${I('check')}You are using the app right now.</p>` : installEvt ? `<button class="btn get-btn" id="get-go">${I('get')}Install Niche</button>` : `<ol class="get-steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>`}
+    <ul class="get-why"><li>Opens in its own window, like any app</li><li>Music keeps playing with lock-screen controls</li><li>Updates by itself. Your playlists stay synced.</li></ul>
+    <button class="chip" id="get-share">${I('share')}Send the app to a friend</button></div>`;
+  const go = $('#get-go', main); if (go) go.onclick = async () => { const e = installEvt; installEvt = null; e.prompt(); const r = await e.userChoice.catch(() => ({})); if (r.outcome !== 'accepted') { installEvt = e; toast('No problem. You can install it any time.'); } };
+  $('#get-share', main).onclick = async () => {
+    const data = { title: 'Niche', text: 'Dig up songs nobody has heard yet. Free app:', url: location.origin + '/app/#/get' };
+    try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(data.url); toast('Link copied'); } } catch { /* closed */ }
+  };
+}
 function viewHome(main) {
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const q = recsQuery(S.data); if (!q.g.length) q.g = topGenres([...S.data.likes, ...S.data.recent]);
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
-  main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}<div id="h-pl"></div>
+  main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}${getBanner()}<div id="h-pl"></div>
     <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
+  const gx = $('#get-x', main); if (gx) gx.onclick = () => { localStorage.setItem('niche:getx', '1'); gx.parentElement.remove(); };
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
   const put =(id, html) => { const el = $('#' + id, main); if (!el) return; el.innerHTML = html; bindCards(el); paint(el); };
   if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
@@ -626,6 +652,7 @@ function viewSettings(main) {
       ${u.hasPassword ? '' : '<div class="set-row"><span class="muted">You sign in with Google.</span></div>'}
     </section>
     <section class="set-sec"><h2>Look</h2><div class="set-row"><span>Theme</span><div class="seg" role="group" aria-label="Theme">${['system', 'dark', 'light'].map(x => `<button data-th="${x}" aria-pressed="${th === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div></div></section>
+    <section class="set-sec"><h2>App</h2><div class="set-row"><span>Install Niche on this computer or phone</span><a class="chip" href="#/get" id="set-get">${I('get')}Get the app</a></div></section>
     <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" href="#/welcome">Redo setup</a></div></section>
     ${S.cfg.donate ? '<section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>' : ''}
     <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API, and Creative Commons songs from <a class="link" href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>.</p>
