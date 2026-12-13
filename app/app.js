@@ -448,7 +448,7 @@ function viewDig(main, arg) {
 
 // Dig or Toss: one song card at a time with a short clip. Swipe right = dig it (the card gets buried in your pile),
 // left = toss it (flung over your shoulder). The deck adapts (core nextToss); digs = likes, tosses = skips, so Home learns.
-let toss = null; const tossLog = []; let digRun = 0;
+let toss = null; const tossLog = []; let digRun = 0, genreArt = null;
 function stopToss() { if (toss) { toss.clip.pause(); toss.clip.removeAttribute('src'); toss = null; } }
 const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch { /* not allowed */ } };
 // quiet swipe sounds from the sound-styles kit (scripts/sfx/sound-style.json): dig = earthy land, toss = whoosh.
@@ -461,9 +461,11 @@ const sfx = (() => {
   } catch { /* no audio */ } };
   return { dig: () => play('dig', 0.35), toss: () => play('toss', 0.25), warm: () => { if (on()) { get('dig'); get('toss'); } } };
 })();
+// songs swiped in earlier visits, so a new visit never starts with the same cards
+const tossOld = new Set((() => { try { return JSON.parse(localStorage.getItem('niche:tossed')) || []; } catch { return []; } })());
 function viewToss(main) {
   if (!audio.paused) { audio.pause(); syncPlay(); }
-  const clip = new Audio(), pool = []; let cur = null, stopAt = 0;
+  const clip = new Audio(), pool = []; let cur = null, stopAt = 0, busy = null, loads = 0;
   const sndOn = () => localStorage.getItem('niche:sfx') !== 'off'; sfx.warm();
   main.innerHTML = `<div class="view-h"><h1>Dig or Toss</h1><button class="chip" id="toss-snd" aria-pressed="${sndOn()}">${sndOn() ? 'Sound on' : 'Sound off'}</button></div><p class="muted toss-n" id="toss-n"></p>
     <div class="toss"><div class="toss-deck" id="toss-deck"><div class="spin"></div></div><div class="toss-pile" id="toss-pile" aria-hidden="true"></div>
@@ -481,7 +483,7 @@ function viewToss(main) {
     deck.append(s); setTimeout(() => s.remove(), 800); } };
   const fling = dig => {
     if (!cur || me !== toss) return; const t = cur, c = $('#toss-card', main);
-    tossLog.push({ t, love: dig });
+    tossLog.push({ t, love: dig }); tossOld.add(t.id); localStorage.setItem('niche:tossed', JSON.stringify([...tossOld].slice(-1500)));
     if (dig) { if (!isLiked(S.data, t.id)) { toggleLike(S.data, t); ev(t, 'save'); api('/api/listen', { method: 'POST', body: { song: 'au:' + t.id, w: 1 } }).catch(() => {}); } }
     else { noteSkip(S.data, t, 0); ev(t, 'skip'); }
     save(); stats();
@@ -505,7 +507,9 @@ function viewToss(main) {
   };
   const next = () => {
     if (me !== toss) return;
-    cur = nextToss(pool, S.data, tossLog);
+    cur = nextToss(pool, S.data, tossLog, tossOld);
+    if (pool.filter(t => !tossOld.has(t.id)).length < 10) load(); // dig deeper before the pile runs out
+    if (!cur && loads < 8) { clip.pause(); deck.innerHTML = '<div class="spin"></div>'; load().then(() => { if (pool.some(t => !tossOld.has(t.id))) next(); else { loads = 8; next(); } }); return; }
     if (!cur) { clip.pause(); deck.innerHTML = '<p class="empty">You dug through the whole pile. Fresh songs get buried here every 6 hours.</p>'; $('#toss-toss').disabled = $('#toss-dig').disabled = true; return; }
     for (const e of [...deck.children]) if (!e.classList.contains('gone')) e.remove();
     deck.insertAdjacentHTML('afterbegin', `<div class="toss-back"></div><div class="toss-card" id="toss-card" data-id="${esc(cur.id)}"><span class="toss-stamp yes">DIG IT</span><span class="toss-stamp no">TOSS IT</span>
@@ -521,12 +525,17 @@ function viewToss(main) {
   $('#toss-dig', main).onclick = () => fling(true); $('#toss-toss', main).onclick = () => fling(false);
   stats();
   const q = recsQuery(S.data); if (!q.g.length) q.g = topGenres([...S.data.likes, ...S.data.recent]);
-  const srcs = [recsUrl(q, '') + ROT, ...['catchy', 'party', 'chill'].map(s => '/api/m/gems?sort=' + s), ...(q.g[0] ? ['/api/m/jamendo?genre=' + encodeURIComponent(q.g[0]) + '&r=' + ROT] : [])];
-  Promise.all(srcs.map(u => getTracks(u).catch(() => []))).then(ls => {
-    const ids = new Set(); // interleave the sources so the deck mixes recs, gems and Jamendo
-    for (let i = 0; ls.some(l => l[i]); i++) for (const l of ls) { const t = l[i]; if (t && !ids.has(t.id)) { ids.add(t.id); pool.push(t); } }
-    if (me !== toss) return; $('#toss-toss', main).disabled = $('#toss-dig', main).disabled = false; next();
-  });
+  // live deck: a new random seed each visit pulls a different slice (underground trending, newest uploads, random gems) plus recs and Jamendo
+  load().then(() => { if (me !== toss) return; $('#toss-toss', main).disabled = $('#toss-dig', main).disabled = false; next(); });
+  function load() {
+    if (busy) return busy; loads++;
+    const g = q.g.slice(0, 3).map(encodeURIComponent).join(','), seed = () => Math.floor(Math.random() * 40), ids = new Set(pool.map(t => t.id));
+    const srcs = ['/api/m/fresh?g=' + g + '&s=' + seed(), '/api/m/fresh?s=' + seed(), ...(loads === 1 ? [recsUrl(q, '') + seed() % 12] : []), ...(q.g[0] ? ['/api/m/jamendo?genre=' + encodeURIComponent(q.g[loads % q.g.length]) + '&r=' + seed() % 12] : [])];
+    return (busy = Promise.all(srcs.map(u => getTracks(u).catch(() => []))).then(ls => {
+      for (let i = 0; ls.some(l => l[i]); i++) for (const l of ls) { const t = l[i]; if (t && !ids.has(t.id)) { ids.add(t.id); pool.push(t); } }
+      busy = null;
+    }));
+  }
 }
 
 // songs for one mood, in the listener's top genre (all genres when there is none)
@@ -542,10 +551,13 @@ function viewSearch(main) {
   const q0 = sessionStorage.getItem('niche:q') || '';
   main.innerHTML = `<div class="view-h"><h1>Search</h1></div><form class="search-box" role="search" id="sf">${I('search')}<input id="q" type="search" placeholder="Songs, artists, moods" autocomplete="off" value="${esc(q0)}" aria-label="Search"></form><div id="sr"></div>`;
   const sr = $('#sr', main), inp = $('#q', main);
-  const genresGrid = () => `<section class="row"><h2>Browse by mood</h2><div class="chips" id="moods">${moodChips(S.data).map(m => `<a class="chip" href="#/mood/${m}">${m}</a>`).join('')}</div></section><section class="row"><h2>Browse genres</h2><div class="grid-g">${GENRES.map(g => `<a class="gtile" href="#/genre/${encodeURIComponent(g)}" style="background:linear-gradient(135deg,hsl(${hue(g)} 70% 45%),hsl(${(hue(g) + 40) % 360} 70% 30%))">${esc(g)}</a>`).join('')}</div></section>`;
+  const genresGrid = () => `<section class="row"><h2>Browse by mood</h2><div class="chips" id="moods">${moodChips(S.data).map(m => `<a class="chip" href="#/mood/${m}">${m}</a>`).join('')}</div></section><section class="row"><h2>Browse genres</h2><div class="grid-g">${GENRES.map(g => `<a class="gtile" href="#/genre/${encodeURIComponent(g)}" data-gt="${esc(g)}" style="--h1:${hue(g)};--h2:${(hue(g) + 40) % 360}"><span>${esc(g)}</span></a>`).join('')}</div></section>`;
+  // real song covers behind each genre tile; the CSS fade keeps the name readable
+  const tileArt = () => (genreArt = genreArt || api('/api/m/genre-art?g=' + GENRES.map(encodeURIComponent).join(',')).then(j => j.art || {}).catch(() => (genreArt = null, {})))
+    .then(art => $$('[data-gt]', sr).forEach(a => { const u = art[a.dataset.gt]; if (u) { a.style.setProperty('--img', `url("${u.replace(/["\\]/g, '')}")`); a.classList.add('has-art'); } }));
   const run = async () => {
     const q = inp.value.trim(); sessionStorage.setItem('niche:q', q);
-    if (!q) { sr.innerHTML = genresGrid(); return; }
+    if (!q) { sr.innerHTML = genresGrid(); tileArt(); return; }
     sr.innerHTML = '<div class="spin"></div>';
     try {
       const ts = await getTracks('/api/m/search?q=' + encodeURIComponent(q)); if (inp.value.trim() !== q) return;

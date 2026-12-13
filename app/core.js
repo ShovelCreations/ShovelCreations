@@ -187,14 +187,15 @@ export function tasteTest(tracks, genres, n = 10, love = () => false) {
 }
 // Digger Toss: endless swipe deck. Leans toward moods/genres swiped right and away from left;
 // every 4th card explores a mood not tried yet. No repeats, no liked songs, no YouTube (embed-only), no artist twice in 6 cards.
-export function nextToss(pool, d, answers = []) {
+// old = ids already swiped in past sessions (never shown again); rnd breaks ties so the deck differs each time
+export function nextToss(pool, d, answers = [], old = new Set(), rnd = Math.random) {
   const seen = new Set(answers.map(a => a.t.id)), near = new Set(answers.slice(-6).map(a => a.t.aid)), w = {};
   for (const a of answers.slice(-20)) for (const k of ['m:' + a.t.m, 'g:' + a.t.g]) w[k] = (w[k] || 0) + (a.love ? 1 : -0.7);
   const explore = answers.length % 4 === 3;
   let best = null, bs = -Infinity;
   for (const t of pool) {
-    if (!t || t.yt || seen.has(t.id) || isLiked(d, t.id) || (t.aid && near.has(t.aid))) continue;
-    const s = explore ? -Math.abs(w['m:' + t.m] || 0) : (w['m:' + t.m] || 0) + 0.5 * (w['g:' + t.g] || 0);
+    if (!t || t.yt || seen.has(t.id) || old.has(t.id) || isLiked(d, t.id) || (t.aid && near.has(t.aid))) continue;
+    const s = (explore ? -Math.abs(w['m:' + t.m] || 0) : (w['m:' + t.m] || 0) + 0.5 * (w['g:' + t.g] || 0)) + rnd() * 0.4;
     if (s > bs) { best = t; bs = s; }
   }
   return best;

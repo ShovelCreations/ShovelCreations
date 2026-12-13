@@ -287,5 +287,19 @@ test('Get the app: home banner, install page, hide banner', async ({ page }, inf
   await page.reload();
   await expect(page.locator('#main h1')).toBeVisible();
   await expect(page.locator('.get-bar')).toHaveCount(0);
+  // search genre tiles show real covers
+  await page.goto('/app/#/search');
+  await expect.poll(() => page.locator('.gtile.has-art').count()).toBeGreaterThanOrEqual(17); // a few may miss on an Audius blip (colored tile fallback)
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(600); // cover fade-in
+  await page.screenshot({ path: info.outputPath('search.png') });
+  // Dig or Toss never restarts on a song already swiped
+  await page.goto('/app/#/toss');
+  const first = await page.locator('#toss-card').getAttribute('data-id');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#toss-n')).toHaveText('0 dug · 1 tossed');
+  await page.reload();
+  await expect(page.locator('#toss-card')).toBeVisible();
+  expect(await page.locator('#toss-card').getAttribute('data-id')).not.toBe(first);
   expect(errors, errors.join('\n')).toEqual([]);
 });

@@ -154,7 +154,7 @@ async function ytTracks(env, genres = [], limit = 120, offset = 0, ch = '') {
   return rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(t => t && (ch || (per[t.aid] = (per[t.aid] || 0) + 1) <= 2));
 }
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '12'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '14'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -288,6 +288,33 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/gems/genres' && m === 'GET') { // Dig screen chips: genres in the gems catalog, biggest first
     return cached(req, ctx, 900, async () => ({ genres: (await env.DB.prepare("SELECT genre g, COUNT(*) n FROM gems WHERE genre != '' GROUP BY genre HAVING n >= 5 ORDER BY n DESC").all()).results }));
   }
+  if (p === '/api/m/genre-art' && m === 'GET') { // Search tiles: one cover per genre from its best-scored gem, changes daily
+    const day = Math.floor(Date.now() / 864e5) % 5;
+    return cached(req, ctx, 21600, async () => {
+      const rs = (await env.DB.prepare(`SELECT genre, j FROM (SELECT genre, j, ROW_NUMBER() OVER (PARTITION BY genre ORDER BY COALESCE(sticky, catchy) DESC) k FROM gems WHERE genre != '' AND j IS NOT NULL) WHERE k = ?`).bind(day + 1).all()).results;
+      const art = {}; for (const r of rs) { try { const a = JSON.parse(r.j).art; if (a) art[r.genre] = a; } catch { /* bad row */ } }
+      const want = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x) && !art[x]).slice(0, 24); // not in gems yet: use this week's trending cover
+      const fill = (g, time) => audius('/tracks/trending', { genre: g, time, limit: 8 }).then(l => { const t = normList(l).find(x => x.art); if (t) art[g] = t.art; }).catch(() => {});
+      await Promise.all(want.map(g => fill(g, 'week')));
+      await Promise.all(want.filter(g => !art[g]).map(g => fill(g, 'allTime'))); // quiet genres: no trending this week
+      await Promise.all(want.filter(g => !art[g]).map(g => audius('/tracks/search', { genre: g, sort_method: 'popular', limit: 8 }).then(l => { const t = normList(l).find(x => x.art); if (t) art[g] = t.art; }).catch(() => {})));
+      return { art, ...(want.some(g => !art[g]) ? { _ttl: 120 } : {}) }; // missing covers: retry soon instead of caching gaps for hours
+    });
+  }
+  if (p === '/api/m/fresh' && m === 'GET') { // Dig or Toss deck: live every time (underground trending, newest uploads) + a random slice of gems and YouTube finds
+    const g = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x)).slice(0, 3), s = Math.abs(parseInt(url.searchParams.get('s'), 10) || 0) % 40;
+    return cached(req, ctx, 600, async () => {
+      const pick = g[s % (g.length || 1)], inG = g.length ? ` AND genre IN (${g.map(() => '?').join(',')})` : '';
+      const [ug, nw, gm] = await Promise.all([
+        audius('/tracks/trending/underground', { limit: 60, offset: (s % 5) * 60 }).catch(() => []),
+        pick ? audius('/tracks/search', { genre: pick, sort_method: 'recent', limit: 40 }).catch(() => []) : [],
+        env.DB.prepare(`${GEM_SQL}${inG} ORDER BY random() LIMIT 90`).bind(...g).all().then(r => r.results.map(x => { try { return JSON.parse(x.j); } catch { return null; } })).catch(() => []),
+      ]);
+      const out = [...nicheList(ug).filter((t, i) => !g.length || g.includes(t.g) || i % 3 === 0), ...nicheList(nw), ...nicheList(gm)]; // mostly the listener's genres, some wildcards
+      for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+      return { tracks: out };
+    });
+  }
   if (p === '/api/m/trending' && m === 'GET') {
     const genre = (url.searchParams.get('genre') || '').slice(0, 40);
     const get = () => audius('/tracks/trending', { genre, time: 'week', limit: 40 }); // one retry: upstream hiccups were failing whole home rows
@@ -327,8 +354,8 @@ async function api(req, env, url, ctx) {
   });
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
   if ((mm = p.match(/^\/api\/m\/artist\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
-    const [ts, u] = await Promise.all([audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' }), audius('/users/' + mm[1]).catch(() => null)]);
-    return { tracks: normList(ts), artist: u ? { name: String(u.name || '').slice(0, 120), f: Number(u.follower_count) || 0, n: Number(u.track_count) || 0, loc: String(u.location || '').slice(0, 60) } : null };
+    const [ts, u] = await Promise.all([audius(`/users/${mm[1]}/tracks`, { limit: 50, sort: 'plays' }), audius('/users/' + mm[1]).catch(() => new Promise(f => setTimeout(f, 400)).then(() => audius('/users/' + mm[1]))).catch(() => null)]);
+    return { ...(u ? {} : { _ttl: 60 }), tracks: normList(ts), artist: u ? { name: String(u.name || '').slice(0, 120), f: Number(u.follower_count) || 0, n: Number(u.track_count) || 0, loc: String(u.location || '').slice(0, 60) } : null };
   });
   if ((mm = p.match(/^\/api\/m\/radio\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') {
     return cached(req, ctx, 900, async () => {

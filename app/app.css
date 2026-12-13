@@ -30,7 +30,7 @@ i[data-i] svg{width:100%;height:100%}
 .ib.on{color:var(--acc)}
 .ib.play{background:var(--tx);color:var(--bg)}.ib.play:hover{background:var(--tx);transform:scale(1.05)}
 .ib.big{width:64px;height:64px}.ib.big i{width:30px;height:30px}
-.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;background:var(--bg3);font-weight:600;font-size:14px;border:1px solid transparent}
+.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;background:var(--bg3);font-weight:600;font-size:14px;border:1px solid transparent;text-decoration:none;color:var(--tx)}
 .chip i{width:18px;height:18px}
 .chip[aria-pressed=true],.chip.on{background:var(--tx);color:var(--bg)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -190,7 +190,13 @@ a.card{display:block;color:inherit;text-decoration:none}
 .search-box input{padding-left:44px;border-radius:999px;height:50px;background:var(--bg2)}
 .search-box i{position:absolute;left:14px;top:14px;color:var(--tx2)}
 .grid-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
-.gtile{height:90px;border-radius:14px;padding:14px;font-weight:800;font-size:17px;text-align:left;color:#fff;position:relative;overflow:hidden}
+.gtile{height:90px;border-radius:14px;padding:14px;font-weight:800;font-size:17px;text-align:left;color:#fff;position:relative;overflow:hidden;display:flex;align-items:flex-end;text-decoration:none;isolation:isolate;
+  background:linear-gradient(135deg,hsl(var(--h1) 45% 32%),hsl(var(--h2) 45% 20%))}
+.gtile::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img) center/cover;opacity:0;transform:scale(1.04);transition:opacity .5s,transform .4s}
+.gtile.has-art::before{opacity:1}
+.gtile::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgb(0 0 0/.85) 0%,rgb(0 0 0/.45) 45%,hsl(var(--h1) 60% 30%/.15) 100%)}
+.gtile span{text-shadow:0 1px 6px rgb(0 0 0/.6)}
+.gtile:hover::before{transform:scale(1.1)}
 .empty{padding:40px 10px;text-align:center;color:var(--tx2)}
 .banner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--line);border-left:4px solid var(--acc2);border-radius:12px;padding:12px 14px;margin:0 0 20px}
 .lib-list{display:flex;flex-direction:column;gap:4px}
