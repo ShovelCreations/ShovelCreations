@@ -6,6 +6,7 @@
 - Never deploy `wrangler.jsonc` (prod, shovelcreations.com) or touch DNS/domains without asking.
 - Only licensed or legal audio sources. No secrets in code, chat or commits (use `wrangler secret put`).
 - Ask before sending email to real users or publishing anywhere.
+- Discovery decks/feeds: pull live sources with a random seed and skip ids the user already saw (localStorage); e2e must prove a reload shows a new first card. Image tiles need e2e wait for art before the screenshot.
 - Done = build/tests pass + e2e at desktop and phone size + screenshot; show output.
 
 @TODO.md
