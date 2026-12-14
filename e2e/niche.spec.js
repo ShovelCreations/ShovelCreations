@@ -303,3 +303,64 @@ test('Get the app: home banner, install page, hide banner', async ({ page }, inf
   expect(await page.locator('#toss-card').getAttribute('data-id')).not.toBe(first);
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('extras: song info, follow artist, sleep timer, share song, recent searches, retry on error', async ({ page }, info) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.addInitScript(() => { navigator.share = async d => { window.__shared = d; }; });
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', `e2e+x${Date.now()}-${info.project.name}@example.com`);
+  await page.fill('input[name=password]', 'testpass123');
+  await page.click('#auth-go');
+  await page.click('#ob-skip');
+  // play: the play button shows a loading ring until sound starts (skipped onboarding: no Made for you, so any audio row)
+  await page.locator('#h-gems [data-ctx] .card').first().click();
+  await expect(page.locator('#mini')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.getElementById('audio').currentTime), { timeout: 30000 }).toBeGreaterThan(0.5);
+  await expect(page.locator('#mini-play')).not.toHaveClass(/buf/);
+  // song info tab (no fake lyrics)
+  await page.click('#mini-open');
+  await page.click('#np-tab-l');
+  await expect(page.locator('#np-info')).toContainText('Source');
+  await page.screenshot({ path: info.outputPath('song-info.png') });
+  // sleep timer
+  await page.click('#np-sleep');
+  await page.locator('[data-sl="15"]').click();
+  await expect(page.locator('#np-sleep-t')).toHaveText('Sleep: 15 min');
+  await page.click('#np-sleep');
+  await page.locator('[data-sl="0"]').click();
+  await expect(page.locator('#np-sleep-t')).toHaveText('Sleep timer');
+  // share song
+  await page.click('#np-share');
+  await expect.poll(() => page.evaluate(() => window.__shared && window.__shared.url)).toContain('/app/#/radio/');
+  // follow the artist from song info, see them in the library, still there after reload
+  await page.locator('#np-info a').click();
+  await expect(page.locator('#ar-follow')).toHaveText('Follow');
+  const artist = (await page.locator('#main h1').textContent()).trim();
+  await page.click('#ar-follow');
+  await expect(page.locator('#ar-follow')).toHaveText('Following');
+  await page.waitForTimeout(1500); // save to server
+  await page.goto('/app/#/library');
+  await expect(page.locator('#lib-artists')).toContainText(artist);
+  await page.reload();
+  await expect(page.locator('#lib-artists')).toContainText(artist);
+  await page.screenshot({ path: info.outputPath('library-artists.png') });
+  // recent searches
+  await page.goto('/app/#/search');
+  await page.fill('#q', 'chill');
+  await expect(page.locator('#sr .tr').first()).toBeVisible();
+  await page.waitForTimeout(1800);
+  await page.fill('#q', '');
+  await expect(page.locator('#rq')).toContainText('chill');
+  await page.locator('[data-rq="chill"]').click();
+  await expect(page.locator('#sr .tr').first()).toBeVisible();
+  // a failed load shows a retry that works
+  await page.route('**/api/m/radio/**', r => r.abort());
+  await page.goto('/app/#/radio/' + encodeURIComponent(await page.locator('#sr .tr').first().evaluate(e => e._t.id)));
+  await expect(page.locator('#oops #retry')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('error-retry.png') });
+  await page.unroute('**/api/m/radio/**');
+  await page.click('#retry');
+  await expect(page.locator('#lt .tr').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

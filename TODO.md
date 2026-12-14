@@ -16,6 +16,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-14: Friends-ready pass: follow artists (library + recs boost), sleep timer, share song, Song info tab (replaced fake Lyrics), recent searches, retry on every error, play buffering ring, genre cover retry, no "coming soon"; eval 0.83/0.86/0.56 same, audit 0, 59 unit, e2e.
 - 2026-12-12: Genre tiles show real covers + dark fade (/api/m/genre-art), live Dig or Toss deck (/api/m/fresh: underground trending + new uploads + random gems, swiped ids in niche:tossed, never repeats), artist retry, Get the app page; 10 e2e.
 - 2026-12-12: Dig or Toss (#/toss): Dig it (right, like + save) / Toss it (left, skip) on 15s clips, adaptive deck, dirt burst, spin toss, dig pile, streaks, haptics, kit sounds (app/sfx, scripts/sfx style, mute chip), radio seed retry; 57 unit, 8 e2e.
 - 2026-12-10: OrbBeat embedding on (16/16), Jamendo CC source (home row, artist/radio, JAMENDO_ID), YouTube import live (YOUTUBE_API_KEY, orbbeat project), owner test play removed; eval 0.83/0.86/0.56, home 419ms, 8 e2e.
@@ -24,4 +25,3 @@
 - 2026-12-08: Onboarding taste test: genres → love/pass on 10 adaptive clips (nextTaste/applyTaste); eval hit@10 at signup 0.16→0.79.
 - 2026-12-08: Better recs (scripts/evalrecs.mjs): hit@10 round 30 0.195→0.8, new artists 0.21→0.53, overlap 0.45; mood taste, full plays, discovery slots, New artists row, mood chips (/api/m/mood).
 - 2026-12-08: Production pass: home 836→428ms (Pixel 7, scripts/bench.cjs), taste tests, artist spread, 62 test users purged (/api/test/purge), e2e cleans up.
-- 2026-12-08: gems.yml Action scores only new Audius songs every 6h into D1 (bffed2d).

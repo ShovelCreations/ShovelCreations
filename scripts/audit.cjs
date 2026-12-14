@@ -33,7 +33,7 @@ const CHECK = () => {
     await p.fill('input[name=name]', 'Audit'); await p.fill('input[name=email]', `e2e+audit${Date.now()}${dev}@example.com`); await p.fill('input[name=password]', 'testpass123');
     await p.click('#auth-go'); await p.waitForSelector('#ob-genres'); await shot('welcome');
     await p.click('#ob-genres'); await shot('genres'); await p.locator('[data-g]').nth(0).click(); await p.click('#ob-next'); await shot('taste');
-    await p.goto(BASE + '/app/#/home'); await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('niche:data') || '{}'); }).catch(() => {});
+    await p.goto(BASE + '/app/#/home');
     const sk = p.locator('#ob-skip'); if (await sk.count()) await sk.click();
     for (const r of ROUTES) { await p.goto(BASE + '/app/#/' + r); await shot(r); }
     await p.goto(BASE + '/app/#/home'); await p.waitForTimeout(2500); const c = p.locator('.card').first(); if (await c.count()) { await c.click(); await shot('playing'); }

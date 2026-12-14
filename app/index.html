@@ -79,7 +79,9 @@ if(!h)return;go(h.recs+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/
         <button class="chip" id="np-add"><i data-i="plus"></i>Add to playlist</button>
         <button class="chip" id="np-radio"><i data-i="radio"></i>Song radio</button>
         <button class="chip" id="np-tab-q" aria-pressed="true">Queue</button>
-        <button class="chip" id="np-tab-l" aria-pressed="false">Lyrics</button>
+        <button class="chip" id="np-tab-l" aria-pressed="false"><i data-i="info"></i>Song info</button>
+        <button class="chip" id="np-sleep" aria-label="Sleep timer"><i data-i="moon"></i><span id="np-sleep-t">Sleep timer</span></button>
+        <button class="chip" id="np-share"><i data-i="share"></i>Share</button>
       </div>
     </div>
     <div class="np-right" id="np-side"></div>

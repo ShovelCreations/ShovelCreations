@@ -1,5 +1,5 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
-import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste } from './core.js';
+import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch } from './core.js';
 import { YtAudio } from './yt.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
@@ -15,7 +15,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14', radio: 'M4 9h16v11H4zM8 9l9-5M8 15a2 2 0 1 0 0-.01M14 13h3M14 16h3', down: 'M6 9l6 6 6-6', dots: 'M5 12h.01M12 12h.01M19 12h.01',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', share: 'M4 12v7h16v-7M12 3v12M7 8l5-5 5 5', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', check: 'M5 12l5 5 9-10', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  up: 'M6 15l6-6 6 6', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', toss: 'M9 3h10v15H9zM5 6.5V21h10', get: 'M12 3v12M7 10l5 5 5-5M5 20h14', shovel: 'M15 3l6 6M18 6l-7.5 7.5M8.5 11.5l4 4-3 3.5a3 3 0 0 1-4.2.3L4.7 18.7a3 3 0 0 1 .3-4.2z',user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
+  up: 'M6 15l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01', moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z', import: 'M12 3v12M7 10l5 5 5-5M4 19h16', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', x: 'M6 6l12 12M18 6 6 18', toss: 'M9 3h10v15H9zM5 6.5V21h10', get: 'M12 3v12M7 10l5 5 5-5M5 20h14', shovel: 'M15 3l6 6M18 6l-7.5 7.5M8.5 11.5l4 4-3 3.5a3 3 0 0 1-4.2.3L4.7 18.7a3 3 0 0 1 .3-4.2z',user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
 };
 const FILLED = new Set(['play', 'pause', 'heart-on']);
 const icon = (n, on) => { const f = FILLED.has(n) || (n === 'heart' && on); return `<svg viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${f ? 0 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n] || ''}"/></svg>`; };
@@ -272,7 +272,7 @@ function onboard(step = 'start', ctx = {}) {
       cur = answers.length < N ? nextTaste(pool, ctx.genres, answers) : null;
       if (!cur) return done();
       $('#tt-n').textContent = `${answers.length + 1} of ${N}`;
-      $('#tt-card').innerHTML = `<button class="tt-art" id="tt-art" aria-label="Pause or play the clip"><img src="${esc(cur.art)}" alt=""><span class="tt-pp">${I('pause')}</span></button><b>${esc(cur.t)}</b><small>${esc(cur.a)}</small><span class="tt-tags">${esc([cur.m, cur.g].filter(Boolean).join(' · '))}</span><div class="tt-bar"><i id="tt-prog"></i></div>`;
+      $('#tt-card').innerHTML = `<button class="tt-art" id="tt-art" aria-label="Pause or play the clip"><img src="${esc(cur.art || '/app/icon-512.png')}" alt=""><span class="tt-pp">${I('pause')}</span></button><b>${esc(cur.t)}</b><small>${esc(cur.a)}</small><span class="tt-tags">${esc([cur.m, cur.g].filter(Boolean).join(' · '))}</span><div class="tt-bar"><i id="tt-prog"></i></div>`;
       $('#tt-done').hidden = answers.length < 3;
       clip.src = STREAM(cur.id); stopAt = 0; clip.play().catch(() => {});
       $('#tt-art').onclick = () => { clip.paused ? clip.play().catch(() => {}) : clip.pause(); };
@@ -285,7 +285,7 @@ function onboard(step = 'start', ctx = {}) {
     getTracks('/api/m/recs?g=' + encodeURIComponent(ctx.genres.join(','))).then(ts => {
       pool = ts; if (!ts.length) { $('#tt-card').innerHTML = '<p class="empty">No songs found. Go back and try other genres.</p>'; return; }
       $('#tt-love').disabled = $('#tt-pass').disabled = false; show();
-    }).catch(e => { $('#tt-card').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+    }).catch(e => oops($('#tt-card'), e, () => onboard()));
   } else if (step === 'import') {
     const im = S.cfg.imports || {}, kind = im[ctx.kind] ? ctx.kind : im.spotify ? 'spotify' : im.youtube ? 'youtube' : 'text';
     const tab = (k, label) => k === 'text' || im[k] ? `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>` : '';
@@ -397,7 +397,8 @@ function viewHome(main) {
     }).catch(() => {});
   }, 4000);
   getTracks(recs + ROT).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made'));
-    const n = newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); }).catch(() => put('h-made', ''));
+    const n = newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); })
+    .catch(e => { const el = $('#h-made', main); if (el) oops(el, e, () => viewHome(main)); });
   if (S.user && S.user.owner) getTracks('/api/m/orb').then(ts => { S.lists.orb = ts; if (ts.length) put('h-orb', cardRow('OrbBeat · your channel', ts, 'orb')); }).catch(() => {});
   const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];
   if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
@@ -422,7 +423,7 @@ function viewGems(main, sort) {
   const k = GEMS[sort] ? sort : 'catchy', m = GEMS[k];
   main.innerHTML = '<div class="spin"></div>';
   getTracks('/api/m/gems?sort=' + k).then(ts => listView(main, { title: m.title, sub: m.sub, tracks: ts, ctx: 'gems:' + k, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${m.hue} 70% 45%),hsl(${(m.hue + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
-    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+    .catch(e => oops(main, e, () => viewGems(main, sort))).finally(() => paint(main));
 }
 
 // Dig: browse the scored gems catalog by style and vibe (#/dig/<vibe>/<genre>)
@@ -443,7 +444,7 @@ function viewDig(main, arg) {
     list.innerHTML = ts.length ? `<div class="actions dig-a"><button class="btn" id="dig-play">${I('play')}Play all</button><span class="muted">${songs(ts.length)}</span></div><div class="tracks" id="lt">${ts.map((t, i) => trRow(t, i)).join('')}</div>`
       : `<p class="empty">No gems in ${esc(g)} yet. New songs are scored every 6 hours.</p>`;
     bindTracks(list, ts, ctx); const b = $('#dig-play', list); if (b) b.onclick = () => playList(ts, 0, ctx);
-  }).catch(e => { list.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+  }).catch(e => oops(list, e, () => viewDig(main, arg))).finally(() => paint(main));
 }
 
 // Dig or Toss: one song card at a time with a short clip. Swipe right = dig it (the card gets buried in your pile),
@@ -513,7 +514,7 @@ function viewToss(main) {
     if (!cur) { clip.pause(); deck.innerHTML = '<p class="empty">You dug through the whole pile. Fresh songs get buried here every 6 hours.</p>'; $('#toss-toss').disabled = $('#toss-dig').disabled = true; return; }
     for (const e of [...deck.children]) if (!e.classList.contains('gone')) e.remove();
     deck.insertAdjacentHTML('afterbegin', `<div class="toss-back"></div><div class="toss-card" id="toss-card" data-id="${esc(cur.id)}"><span class="toss-stamp yes">DIG IT</span><span class="toss-stamp no">TOSS IT</span>
-      <button class="tt-art" id="toss-art" aria-label="Pause or play the clip"><img src="${esc(cur.art)}" alt="" draggable="false"><span class="tt-pp">${I('pause')}</span></button>
+      <button class="tt-art" id="toss-art" aria-label="Pause or play the clip"><img src="${esc(cur.art || '/app/icon-512.png')}" alt="" draggable="false"><span class="tt-pp">${I('pause')}</span></button>
       <b>${esc(cur.t)}</b><small>${esc(cur.a)}</small><span class="tt-tags">${esc([cur.m, cur.g].filter(Boolean).join(' · '))}</span><div class="tt-bar"><i id="toss-prog"></i></div></div>`);
     drag($('#toss-card', main));
     $('#toss-art', main).onclick = () => { clip.paused ? clip.play().catch(() => {}) : clip.pause(); };
@@ -543,7 +544,7 @@ function viewMood(main, mood) {
   const m = MOODS.includes(mood) ? mood : MOODS[0], g = recsQuery(S.data).g[0] || '';
   main.innerHTML = '<div class="spin"></div>';
   getTracks(`/api/m/mood?m=${m}${g ? '&g=' + encodeURIComponent(g) : ''}`).then(ts => listView(main, { title: `${m} songs`, sub: g ? `Mood mix in ${g}` : 'Mood mix', tracks: ts, ctx: 'mood:' + m, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(m)} 70% 45%),hsl(${(hue(m) + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
-    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+    .catch(e => oops(main, e, () => viewMood(main, mood))).finally(() => paint(main));
 }
 
 let searchT = 0;
@@ -554,16 +555,29 @@ function viewSearch(main) {
   const genresGrid = () => `<section class="row"><h2>Browse by mood</h2><div class="chips" id="moods">${moodChips(S.data).map(m => `<a class="chip" href="#/mood/${m}">${m}</a>`).join('')}</div></section><section class="row"><h2>Browse genres</h2><div class="grid-g">${GENRES.map(g => `<a class="gtile" href="#/genre/${encodeURIComponent(g)}" data-gt="${esc(g)}" style="--h1:${hue(g)};--h2:${(hue(g) + 40) % 360}"><span>${esc(g)}</span></a>`).join('')}</div></section>`;
   // real song covers behind each genre tile; the CSS fade keeps the name readable
   const tileArt = () => (genreArt = genreArt || api('/api/m/genre-art?g=' + GENRES.map(encodeURIComponent).join(',')).then(j => j.art || {}).catch(() => (genreArt = null, {})))
-    .then(art => $$('[data-gt]', sr).forEach(a => { const u = art[a.dataset.gt]; if (u) { a.style.setProperty('--img', `url("${u.replace(/["\\]/g, '')}")`); a.classList.add('has-art'); } }));
+    .then(art => {
+      const miss = GENRES.filter(g => !art[g]);
+      // the big batch can drop a few upstream covers: ask for each missing one alone (own small cached call)
+      if (miss.length && !tileArt.retried) { tileArt.retried = true; Promise.all(miss.map(g => api('/api/m/genre-art?g=' + encodeURIComponent(g)).then(j => { if (j.art && j.art[g]) art[g] = j.art[g]; }).catch(() => {}))).then(() => paintTiles(art)); }
+      paintTiles(art);
+    });
+  const paintTiles = art => $$('[data-gt]', sr).forEach(a => { const u = art[a.dataset.gt]; if (u) { a.style.setProperty('--img', `url("${u.replace(/["\\]/g, '')}")`); a.classList.add('has-art'); } });
   const run = async () => {
     const q = inp.value.trim(); sessionStorage.setItem('niche:q', q);
-    if (!q) { sr.innerHTML = genresGrid(); tileArt(); return; }
+    if (!q) {
+      const rq = S.data.searches || [];
+      sr.innerHTML = (rq.length ? `<section class="row" id="rq"><div class="view-h"><h2>Recent searches</h2><button class="chip" id="rq-clear">Clear</button></div><div class="recent-q">${rq.map(x => `<button class="chip" data-rq="${esc(x)}">${I('clock')}${esc(x)}</button>`).join('')}</div></section>` : '') + genresGrid(); tileArt();
+      $$('[data-rq]', sr).forEach(b => b.onclick = () => { inp.value = b.dataset.rq; run(); });
+      const cl = $('#rq-clear', sr); if (cl) cl.onclick = () => { S.data.searches = []; save(); run(); };
+      return;
+    }
     sr.innerHTML = '<div class="spin"></div>';
     try {
       const ts = await getTracks('/api/m/search?q=' + encodeURIComponent(q)); if (inp.value.trim() !== q) return;
       sr.innerHTML = ts.length ? `<section class="row"><h2>Songs</h2><div class="tracks">${ts.map((t, i) => trRow(t, i)).join('')}</div></section>` : `<p class="empty">No songs found for "${esc(q)}".</p>`;
       bindTracks(sr, ts, 'search'); paint(sr);
-    } catch (e) { sr.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+      if (ts.length) { clearTimeout(run.k); run.k = setTimeout(() => { if (inp.value.trim() === q) { pushSearch(S.data, q); save(); } }, 1500); }
+    } catch (e) { oops(sr, e, run); }
   };
   inp.oninput = () => { clearTimeout(searchT); searchT = setTimeout(run, 280); };
   $('#sf', main).onsubmit = e => { e.preventDefault(); clearTimeout(searchT); run(); inp.blur(); };
@@ -583,28 +597,41 @@ function viewRecent(main) { listView(main, { title: 'Recently played', sub: 'His
 function viewGenre(main, g) {
   main.innerHTML = '<div class="spin"></div>';
   getTracks('/api/m/trending?genre=' + encodeURIComponent(g || '')).then(ts => listView(main, { title: g || 'Trending', sub: 'Trending this week', tracks: ts, ctx: 'genre:' + g, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(g || 'x')} 70% 45%),hsl(${(hue(g || 'x') + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
-    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+    .catch(e => oops(main, e, () => viewGenre(main, g))).finally(() => paint(main));
+}
+// load failed: say why (offline or the error) and offer a retry, never a dead end
+function oops(el, e, retry) {
+  el.innerHTML = `<div class="empty oops" id="oops"><p>${navigator.onLine === false ? 'You are offline. Check your connection.' : esc((e && e.message) || 'Something went wrong.')}</p><button class="btn" id="retry">Try again</button></div>`;
+  $('#retry', el).onclick = () => { el.innerHTML = '<div class="spin"></div>'; retry(); };
 }
 function viewArtist(main, aid) {
   main.innerHTML = '<div class="spin"></div>';
   api('/api/m/artist/' + encodeURIComponent(aid)).then(j => {
     const ts = j.tracks || [], ar = j.artist, num = x => Number(x).toLocaleString('en-US'), plays = ts.reduce((s, t) => s + (t.p || 0), 0);
+    const name = (ar && ar.name) || (ts[0] ? ts[0].a : 'Artist'), fol = isFollowing(S.data, aid);
+    const btn = `<button class="btn${fol ? ' ghost' : ''}" id="ar-follow" aria-pressed="${fol}">${fol ? 'Following' : 'Follow'}</button>`;
     const stats = ar ? `<div class="artist-stats" id="ar-stats"><span class="chip">${num(ar.f)} follower${ar.f === 1 ? '' : 's'}</span><span class="chip">${num(plays)} plays</span>${ar.loc ? `<span class="chip">${esc(ar.loc)}</span>` : ''}${ar.f < 1000 ? '<span class="chip early" id="ar-early">You found them early</span>' : ''}</div>` : '';
-    listView(main, { title: (ar && ar.name) || (ts[0] ? ts[0].a : 'Artist'), sub: ar && ar.f <= 100000 ? 'Small artist' : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: stats });
+    listView(main, { title: name, sub: ar && ar.f <= 100000 ? 'Small artist' : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: btn + stats });
+    $('#ar-follow', main).onclick = e => {
+      const on = toggleFollow(S.data, { id: aid, a: name, art: (ts[0] || {}).art }), b = e.currentTarget; save();
+      b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('ghost', on); b.setAttribute('aria-pressed', on);
+      toast(on ? `Following ${name}` : `Unfollowed ${name}`); buzz(on ? 12 : 6);
+    };
   })
-    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+    .catch(e => oops(main, e, () => viewArtist(main, aid))).finally(() => paint(main));
 }
 function viewRadio(main, id) {
   main.innerHTML = '<div class="spin"></div>';
   getTracks('/api/m/radio/' + encodeURIComponent(id)).then(ts => listView(main, { title: (ts[0] ? ts[0].t : 'Song') + ' Radio', sub: 'Radio', tracks: ts, ctx: 'radio:' + id, cover: `<div class="ph cover">${I('radio')}</div>` }))
-    .catch(e => { main.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }).finally(() => paint(main));
+    .catch(e => oops(main, e, () => viewRadio(main, id))).finally(() => paint(main));
 }
 function viewLibrary(main) {
   const pl = S.data.playlists;
   main.innerHTML = `<div class="view-h"><h1>Your library</h1><button class="btn" id="new-pl">${I('plus')}New playlist</button></div>
     <div class="lib-list"><a class="lib-item" href="#/liked"><div class="ph">${I('heart', true)}</div><span><b>Liked songs</b><small>${songs(S.data.likes.length)}</small></span></a>
     <a class="lib-item" href="#/recent"><div class="ph" style="background:linear-gradient(135deg,#3d8bff,#7a2bff)!important">${I('clock')}</div><span><b>Recently played</b><small>${songs(S.data.recent.length)}</small></span></a>
-    ${pl.map(p => `<a class="lib-item" href="#/playlist/${p.id}">${art(p.tracks[0])}<span><b>${esc(p.name)}</b><small>Playlist · ${songs(p.tracks.length)}</small></span></a>`).join('')}</div>`;
+    ${pl.map(p => `<a class="lib-item" href="#/playlist/${p.id}">${art(p.tracks[0])}<span><b>${esc(p.name)}</b><small>Playlist · ${songs(p.tracks.length)}</small></span></a>`).join('')}</div>
+    <h2 class="lib-h">Artists you follow</h2><div class="lib-list" id="lib-artists">${(S.data.follows || []).map(x => `<a class="lib-item" href="#/artist/${encodeURIComponent(x.id)}">${x.art ? `<img class="round" src="${esc(x.art)}" alt="" loading="lazy">` : `<div class="ph round">${I('user')}</div>`}<span><b>${esc(x.a)}</b><small>Artist</small></span></a>`).join('') || '<p class="muted">Tap Follow on an artist page. Their songs show up more in Made for you.</p>'}</div>`;
   $('#new-pl', main).onclick = () => editPlaylist(null);
 }
 const plById = id => S.data.playlists.find(p => p.id === id);
@@ -637,14 +664,14 @@ function viewShared(main, id) {
     listView(main, { title: p.name, sub: `Shared playlist${p.by ? ' by ' + p.by : ''}`, tracks: p.tracks, ctx: 'share:' + id, actions: `<button class="btn ghost" id="sh-save">${I('plus')}Save to library</button>` });
     $('#sh-save', main).onclick = () => { const now = Date.now(), nid = newId(); S.data.playlists.push({ id: nid, name: p.name, desc: p.desc || '', tracks: p.tracks.map(slim), created: now, t: now }); save(); toast('Saved to your library'); location.hash = '#/playlist/' + nid; };
     paint(main);
-  }).catch(e => { main.innerHTML = `<p class="empty">${e.status === 404 ? 'This shared playlist was not found.' : esc(e.message)}</p>`; });
+  }).catch(e => { if (e.status === 404) main.innerHTML = '<p class="empty">This shared playlist was not found.</p>'; else oops(main, e, () => viewShared(main, id)); });
 }
 function viewDonate(main, arg) {
   const sid = (String(arg || '').match(/^thanks\/(cs_[A-Za-z0-9_]+)$/) || [])[1], mode = S.cfg.donate;
   if (!mode && !sid) { location.hash = '#/home'; return; }
   main.innerHTML = `<div class="view-h"><h1>Support Niche</h1></div><section class="set-sec" id="dn">
     <p class="muted">Niche is free. Donations pay for servers and keep it ad-free. Payments run on Stripe; we never see your card.</p>
-    ${!mode ? '<p class="muted">Donations are coming soon.</p>' : `${mode === 'test' ? '<p class="muted" id="dn-test">Test mode: no real money moves.</p>' : ''}
+    ${!mode ? '' : `${mode === 'test' ? '<p class="muted" id="dn-test">Test mode: no real money moves.</p>' : ''}
     <div class="seg" role="group" aria-label="Amount">${[3, 5, 10, 25].map(a => `<button data-amt="${a}">$${a}</button>`).join('')}</div>
     <form id="dn-f" style="margin-top:14px;display:flex;gap:8px;align-items:center"><label>Other $<input id="dn-amt" type="number" min="1" max="500" step="1" value="5" style="width:90px"></label><button class="btn" id="dn-go">Donate</button></form><p class="err" id="dn-err"></p>`}</section>`;
   if (sid) api('/api/donate/' + sid).then(r => { $('#dn', main).innerHTML = r.paid ? `<h2 id="dn-thanks">Thank you!</h2><p class="muted">Your $${r.amount.toFixed(2)} donation went through.</p>` : '<p class="muted">Payment not finished.</p>'; }).catch(() => {});
@@ -712,6 +739,33 @@ function addToPlaylistSheet(t) {
   $('#atp-new').onclick = () => editPlaylist(null, t);
   $$('[data-pl]', $('#sheet')).forEach(b => b.onclick = () => { const p = plById(b.dataset.pl); closeSheet(); toast(addToPlaylist(p, t) ? `Added to ${p.name}` : `Already in ${p.name}`); save(); });
 }
+// a song link opens that song's radio (after sign up for new friends)
+async function shareSong(t) {
+  if (!t) return;
+  const url = location.origin + '/app/#/radio/' + encodeURIComponent(t.id), text = `${t.t} by ${t.a} on Niche`;
+  try { if (navigator.share) { await navigator.share({ title: text, url }); return; } await navigator.clipboard.writeText(url); toast('Song link copied'); }
+  catch (e) { if (e && e.name !== 'AbortError') toast("Couldn't share. Try again."); }
+}
+// sleep timer: pause after N minutes or when the current song ends
+let sleepAt = 0, sleepEnd = false, sleepT = 0;
+function setSleep(min) {
+  clearInterval(sleepT); sleepAt = 0; sleepEnd = min === 'end';
+  if (typeof min === 'number' && min > 0) {
+    sleepAt = Date.now() + min * 60000;
+    sleepT = setInterval(() => { if (Date.now() >= sleepAt) { audio.pause(); setSleep(0); toast('Sleep timer: paused'); } else sleepLabel(); }, 15000);
+  }
+  sleepLabel();
+}
+function sleepLabel() {
+  const el = $('#np-sleep-t'); if (!el) return;
+  el.textContent = sleepEnd ? 'Sleep: end of song' : sleepAt ? `Sleep: ${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000))} min` : 'Sleep timer';
+  $('#np-sleep').setAttribute('aria-pressed', !!(sleepAt || sleepEnd));
+}
+function sleepSheet() {
+  const opts = [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], ['end', 'End of this song'], [0, 'Turn off']];
+  openSheet(`<h2>Sleep timer</h2><p class="muted">Music stops on its own.</p>${opts.map(o => `<button class="opt" data-sl="${o[0]}">${I(o[0] === 0 ? 'x' : 'moon')}${o[1]}</button>`).join('')}`);
+  $$('[data-sl]', $('#sheet')).forEach(b => b.onclick = () => { const v = b.dataset.sl, m = v === 'end' ? 'end' : Number(v); closeSheet(); setSleep(m); toast(m === 0 ? 'Sleep timer off' : m === 'end' ? 'Stops after this song' : `Stops in ${m} min`); });
+}
 function trackMenu(t, extra = []) {
   const liked = isLiked(S.data, t.id);
   const opts = [['play', 'Play next', () => { Q.playNext(t); if (!Q.cur() || audio.src === '') startCur(); toast('Plays next'); renderSide(); }],
@@ -719,7 +773,8 @@ function trackMenu(t, extra = []) {
     ['heart', liked ? 'Remove from Liked' : 'Like', () => like(t)],
     ['plus', 'Add to playlist', () => addToPlaylistSheet(t)],
     ['radio', 'Go to song radio', () => { location.hash = '#/radio/' + t.id; }],
-    ['user', 'Go to artist', () => { location.hash = '#/artist/' + t.aid; }], ...extra];
+    ['user', 'Go to artist', () => { location.hash = '#/artist/' + t.aid; }],
+    ['share', 'Share song', () => shareSong(t)], ...extra];
   openSheet(`<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${art(t)}<span><b>${esc(t.t)}</b><br><small class="muted">${esc(t.a)}</small></span></div>${opts.map((o, i) => `<button class="opt" data-o="${i}">${I(o[0], o[0] === 'heart' && liked)}${esc(o[1])}</button>`).join('')}`);
   $('.sheet-card img, .sheet-card .ph').style.cssText = 'width:52px;height:52px;border-radius:8px;object-fit:cover';
   $$('[data-o]', $('#sheet')).forEach(b => b.onclick = () => { const o = opts[b.dataset.o]; if (o[1] !== 'Add to playlist') closeSheet(); o[2](); });
@@ -747,7 +802,7 @@ let failCount = 0;
 const ev = (t, k) => { if (S.user && t && (t.yt || /^\d+$|^[A-Za-z0-9]{4,20}$/.test(t.id)) && !/^jm/.test(t.id)) api('/api/m/ev', { method: 'POST', body: { id: t.id, k } }).catch(() => {}); };
 function startCur() {
   const t = Q.cur(); if (!t) return;
-  audio.load(t); ev(t, 'start');
+  buffering(true); audio.load(t); ev(t, 'start');
   pushRecent(S.data, t); save();
   $('#mini').hidden = false; $('#shell').classList.add('playing');
   updateMeta(); markCurrent();
@@ -760,6 +815,8 @@ function updateMeta() {
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.t, artist: t.a, album: 'Niche', artwork: t.art ? [{ src: t.art, sizes: '480x480', type: 'image/jpeg' }] : [{ src: '/app/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   syncNp();
 }
+// spinning ring on the play buttons while a song loads or stalls, so play never looks frozen
+const buffering = on => ['mini-play', 'np-play'].forEach(id => { const b = $('#' + id); if (b) { b.classList.toggle('buf', on); b.setAttribute('aria-busy', on); } });
 function syncPlay() {
   const playing = !audio.paused;
   for (const id of ['mini-play', 'np-play']) { const b = $('#' + id); b.innerHTML = I(playing ? 'pause' : 'play'); b.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
@@ -782,7 +839,15 @@ let sideTab = 'q';
 function renderSide() {
   if ($('#np').hidden) return;
   const el = $('#np-side');
-  if (sideTab === 'l') { el.innerHTML = '<h3>Lyrics</h3><p class="muted">Lyrics aren\'t available for this song. Niche only shows lyrics from licensed sources, and none is connected yet.</p>'; return; }
+  if (sideTab === 'l') {
+    const t = Q.cur(); if (!t) { el.innerHTML = '<p class="muted">Play a song to see its info.</p>'; return; }
+    const src = t.yt ? 'YouTube (official player)' : String(t.id).startsWith('jm') ? 'Jamendo (Creative Commons)' : 'Audius (free, artist-uploaded)';
+    const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+    el.innerHTML = `<div class="np-info" id="np-info"><h3>Song info</h3><dl>${row('Title', esc(t.t))}${row('Artist', t.aid ? `<a href="#/artist/${encodeURIComponent(t.aid)}">${esc(t.a)}</a>` : esc(t.a))}${row('Genre', esc(t.g))}${row('Mood', esc(t.m))}${row('Length', t.d ? fmt(t.d) : '')}${row('Tags', esc((t.tags || []).join(', ')))}${row('Source', src)}</dl>
+      <button class="chip" id="np-info-share">${I('share')}Share song</button></div>`;
+    $('#np-info-share', el).onclick = () => shareSong(t); $('#np-info a', el)?.addEventListener('click', closeNp);
+    return;
+  }
   const c = Q.cur(), up = Q.upcoming().slice(0, 50);
   el.innerHTML = `<h3>Now playing</h3>${c ? `<div class="tr cur">${art(c)}<span class="tt"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span><span></span></div>` : ''}
     <h3 style="margin-top:16px">Next up</h3>${up.map((t, k) => `<div class="tr" data-k="${k}" role="button" tabindex="0">${art(t)}<span class="tt"><b>${esc(t.t)}</b><small>${esc(t.a)}</small></span><button class="ib" data-rm="${k}" aria-label="Remove from queue">${I('x')}</button></div>`).join('') || '<p class="muted">Queue is empty. Try Song radio.</p>'}`;
@@ -815,8 +880,11 @@ function wirePlayer() {
   seek.oninput = () => { seeking = true; $('#np-cur').textContent = fmt(seek.value / 1000 * (audio.duration || 0)); };
   seek.onchange = () => { if (audio.duration) audio.currentTime = seek.value / 1000 * audio.duration; seeking = false; };
   audio.addEventListener('play', syncPlay); audio.addEventListener('pause', syncPlay);
-  audio.addEventListener('playing', () => { failCount = 0; });
-  audio.addEventListener('ended', () => next(true));
+  audio.addEventListener('playing', () => { failCount = 0; buffering(false); });
+  audio.addEventListener('waiting', () => buffering(true));
+  for (const n of ['pause', 'error', 'ended']) audio.addEventListener(n, () => buffering(false));
+  audio.addEventListener('ended', () => { if (sleepEnd) { setSleep(0); toast('Sleep timer: paused'); return; } next(true); });
+  $('#np-sleep').onclick = sleepSheet; $('#np-share').onclick = () => shareSong(Q.cur());
   audio.addEventListener('error', () => { if (!audio.getAttribute('src')) return; failCount++; toast("Can't play this song. Skipping."); if (failCount < 4) setTimeout(() => next(), 800); });
   audio.addEventListener('timeupdate', () => {
     const d = audio.duration || (Q.cur() || {}).d || 0, c = audio.currentTime;

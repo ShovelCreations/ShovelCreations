@@ -1,5 +1,5 @@
 // Pure app logic (no DOM): user data, merging, play queue. Unit-tested in tests/app.test.js.
-export const LIMITS = { likes: 1000, recent: 50, playlists: 200, perList: 500 };
+export const LIMITS = { likes: 1000, recent: 50, playlists: 200, perList: 500, follows: 500 };
 export const fmt = s => { s = Math.max(0, Math.floor(Number(s) || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 export const emptyData = () => ({ v: 1, onboarded: false, genres: [], likes: [], playlists: [], recent: [], t: 0 });
 export const slim = t => ({ id: String(t.id), t: t.t, a: t.a, aid: t.aid || '', art: t.art || '', d: t.d || 0, g: t.g || '', m: t.m || '', tags: (t.tags || []).slice(0, 6), ...(t.yt ? { yt: String(t.yt) } : {}) });
@@ -17,6 +17,17 @@ export function toggleLike(d, track) {
   if (d.unliked) delete d.unliked[track.id];
   return true;
 }
+// followed artists: { id, a (name), art, at }; unfollowed keeps a time so a merge can't bring one back
+export const isFollowing = (d, aid) => (d.follows || []).some(x => x.id === String(aid));
+export function toggleFollow(d, ar) {
+  const id = String(ar.id), fs = d.follows || [], i = fs.findIndex(x => x.id === id);
+  if (i >= 0) { fs.splice(i, 1); d.follows = fs; d.unfollowed = { ...(d.unfollowed || {}), [id]: Date.now() }; return false; }
+  d.follows = [{ id, a: String(ar.a || '').slice(0, 120), art: ar.art || '', at: Date.now() }, ...fs].slice(0, LIMITS.follows);
+  if (d.unfollowed) delete d.unfollowed[id];
+  return true;
+}
+// recent searches: newest first, no repeats, max 8
+export const pushSearch = (d, q) => { q = String(q || '').trim().slice(0, 80); if (q.length < 2) return; d.searches = [q, ...(d.searches || []).filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 8); };
 export function pushRecent(d, track) {
   d.recent = [{ ...slim(track), at: Date.now() }, ...d.recent.filter(t => t.id !== String(track.id))].slice(0, LIMITS.recent);
 }
@@ -50,6 +61,7 @@ export function taste(d) {
   (d.recent || []).forEach((t, i) => { if (!sk[t.id]) add(t, 0.5 * (1 - i / 100)); }); // a skipped song is not a play
   for (const s of Object.values(sk)) add(s, -2 * s.n);
   for (const g of d.genres || []) w.g[g] = (w.g[g] || 0) + 1;
+  for (const x of d.follows || []) w.a[x.id] = (w.a[x.id] || 0) + 4; // following = a strong "more of this artist"
   return w;
 }
 // genre picks the shelf; artist, mood and tags pick the song (each damped so one huge weight can't drown the rest)
@@ -107,6 +119,10 @@ export function mergeData(local, remote) {
   out.recent = [...rec.values()].slice(0, LIMITS.recent);
   out.skips = { ...(b.skips || {}), ...(a.skips || {}) };
   out.plays = { ...(b.plays || {}), ...(a.plays || {}) };
+  const unf = { ...(b.unfollowed || {}), ...(a.unfollowed || {}) }, fol = new Map();
+  for (const x of [...(a.follows || []), ...(b.follows || [])]) if (!fol.has(x.id)) fol.set(x.id, x);
+  out.follows = [...fol.values()].filter(x => !(unf[x.id] > (x.at || 0))).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, LIMITS.follows);
+  out.unfollowed = unf;
   out.onboarded = a.onboarded || b.onboarded;
   out.genres = a.genres.length ? a.genres : b.genres;
   return out;
