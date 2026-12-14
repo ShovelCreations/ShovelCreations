@@ -171,3 +171,19 @@ test('tasteTest: spreads moods, takes turns between genres, one song per artist'
   assert.deepEqual(d.likes.map(x => x.id), ['1']); assert.equal(d.skips['4'].n, 1);
   assert.ok(C.taste(d).m.Cool > 0 && C.taste(d).m.Fiery < 0);
 });
+
+test('follow artists: toggle, merge keeps unfollow, boosts taste', () => {
+  const d = C.emptyData();
+  assert.equal(C.toggleFollow(d, { id: 'u1', a: 'Ann' }), true); assert.ok(C.isFollowing(d, 'u1'));
+  const remote = JSON.parse(JSON.stringify(d));
+  assert.equal(C.toggleFollow(d, { id: 'u1' }), false); assert.ok(!C.isFollowing(d, 'u1'));
+  assert.ok(!C.isFollowing(C.mergeData(d, remote), 'u1'));
+  C.toggleFollow(d, { id: 'u2', a: 'Bo' }); assert.ok(C.isFollowing(C.mergeData({}, d), 'u2'));
+  assert.ok(C.taste(d).a.u2 > 0);
+});
+test('recent searches: newest first, no repeats, max 8', () => {
+  const d = C.emptyData();
+  for (let i = 0; i < 10; i++) C.pushSearch(d, 'q' + i);
+  C.pushSearch(d, 'Q9'); C.pushSearch(d, 'x');
+  assert.equal(d.searches.length, 8); assert.equal(d.searches[0], 'Q9'); assert.ok(!d.searches.includes('q9'));
+});

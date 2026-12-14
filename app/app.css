@@ -285,3 +285,13 @@ a.card{display:block;color:inherit;text-decoration:none}
 #yt-box iframe{display:block;width:200px;height:200px;border:0}
 #yt-box small{display:block;padding:4px 8px;color:#aaa;font-size:11px}
 @media (max-width:700px){#yt-box{bottom:140px;right:8px}}
+.lib-item .round{border-radius:50%}
+.lib-h{margin:22px 0 8px;font-size:18px}
+.oops .btn{margin-top:12px}
+#ar-follow{min-width:104px}
+.np-info dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:10px 0}
+.np-info dt{color:var(--tx2)}
+.np-info dd{margin:0;overflow-wrap:anywhere}
+.recent-q{display:flex;flex-wrap:wrap;gap:8px}
+.ib.buf{position:relative}
+.ib.buf::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid transparent;border-top-color:var(--acc);animation:sp .8s linear infinite;pointer-events:none}
