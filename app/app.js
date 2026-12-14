@@ -909,4 +909,6 @@ function wirePlayer() {
   window.addEventListener('online', () => toast('Back online')); window.addEventListener('offline', () => toast('You are offline'));
 }
 wirePlayer();
+// a cover that fails (removed upstream) shows the app icon instead of a broken image
+document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && !i.dataset.fb) { i.dataset.fb = 1; i.src = '/app/icon-512.png'; } }, true);
 boot();

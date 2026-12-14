@@ -6,9 +6,11 @@ test.afterEach(async ({ page }) => { await page.request.delete('/api/me', { head
 test('sign up → onboarding → feed → play → playlist → sign out/in', async ({ page, request }, info) => {
   test.setTimeout(240000); // the full journey on live preview data
   const errors = [];
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // a YouTube thumbnail can 404 when the uploader removes it; the app swaps in its own art, so skip those
+  const upstream = u => /i\.ytimg\.com/.test(u || '');
+  page.on('console', m => { if (m.type() === 'error' && !upstream(m.location().url)) errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
-  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  page.on('response', r => { if (r.status() >= 400 && !upstream(r.url())) errors.push(r.status() + ' ' + r.url()); });
   const email = `e2e+${Date.now()}-${info.project.name}@example.com`, pw = 'testpass123';
   const nav = async name => { await page.locator(`a[data-nav="${name}"]:visible`).first().click(); };
 
