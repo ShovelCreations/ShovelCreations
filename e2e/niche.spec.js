@@ -4,6 +4,7 @@ const { test, expect } = require('@playwright/test');
 test.afterEach(async ({ page }) => { await page.request.delete('/api/me', { headers: { 'x-niche': '1' } }).catch(() => {}); });
 
 test('sign up → onboarding → feed → play → playlist → sign out/in', async ({ page, request }, info) => {
+  test.setTimeout(240000); // the full journey on live preview data
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
@@ -354,12 +355,13 @@ test('extras: song info, follow artist, sleep timer, share song, recent searches
   await expect(page.locator('#rq')).toContainText('chill');
   await page.locator('[data-rq="chill"]').click();
   await expect(page.locator('#sr .tr').first()).toBeVisible();
-  // a failed load shows a retry that works
-  await page.route('**/api/m/radio/**', r => r.abort());
-  await page.goto('/app/#/radio/' + encodeURIComponent(await page.locator('#sr .tr').first().evaluate(e => e._t.id)));
+  // a failed load (offline; the service worker fetch fails too) shows a retry that works
+  const rid = await page.locator('#sr .tr').nth(1).evaluate(e => e._t.id);
+  await page.context().setOffline(true);
+  await page.evaluate(id => { location.hash = '#/radio/' + encodeURIComponent(id); }, rid);
   await expect(page.locator('#oops #retry')).toBeVisible();
   await page.screenshot({ path: info.outputPath('error-retry.png') });
-  await page.unroute('**/api/m/radio/**');
+  await page.context().setOffline(false);
   await page.click('#retry');
   await expect(page.locator('#lt .tr').first()).toBeVisible();
   expect(errors).toEqual([]);

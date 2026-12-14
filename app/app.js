@@ -543,7 +543,8 @@ function viewToss(main) {
 function viewMood(main, mood) {
   const m = MOODS.includes(mood) ? mood : MOODS[0], g = recsQuery(S.data).g[0] || '';
   main.innerHTML = '<div class="spin"></div>';
-  getTracks(`/api/m/mood?m=${m}${g ? '&g=' + encodeURIComponent(g) : ''}`).then(ts => listView(main, { title: `${m} songs`, sub: g ? `Mood mix in ${g}` : 'Mood mix', tracks: ts, ctx: 'mood:' + m, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(m)} 70% 45%),hsl(${(hue(m) + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
+  // a mood can be empty inside one genre: fall back to the mood across all genres
+  getTracks(`/api/m/mood?m=${m}${g ? '&g=' + encodeURIComponent(g) : ''}`).then(ts => ts.length || !g ? [ts, g] : getTracks(`/api/m/mood?m=${m}`).then(t2 => [t2, ''])).then(([ts, g]) => listView(main, { title: `${m} songs`, sub: g ? `Mood mix in ${g}` : 'Mood mix', tracks: ts, ctx: 'mood:' + m, cover: `<div class="ph cover" style="background:linear-gradient(135deg,hsl(${hue(m)} 70% 45%),hsl(${(hue(m) + 40) % 360} 70% 30%))!important">${I('music')}</div>` }))
     .catch(e => oops(main, e, () => viewMood(main, mood))).finally(() => paint(main));
 }
 
