@@ -4,6 +4,8 @@
 - Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 - yt.yml pulls new small-channel YouTube music every 6h (YOUTUBE_API_KEY + GEMS_KEY secrets, ~1k quota units/run); 180 songs on 2026-12-12. Sticky score = sticky.js (likes/talk/reach/pace + in-app plays). Watch for junk titles; extend BAD in scripts/yt/pull.mjs.
+- hits.yml refreshes known hits daily (09:23 UTC, 24 artist searches); 3249 songs, 259 of 325 artists on 2026-12-22. Check that Bad Bunny, Zach Bryan and BTS got found. YouTube quota is 10k units/day shared with yt.yml; manual runs do 0 searches.
+- "Use my YouTube" (youtube.readonly, read in the browser only): Google app is unverified, so a warning screen + 100 users for life. Not tried with a real account yet; verify the app before a big launch.
 - Free plan 10ms CPU: recs and PBKDF2 signup sit near the limit; heavy eval runs cause brief 1102s. Run e2e with BASE_URL=preview (local dev has no gems/keys).
 
 ## Next up
@@ -16,9 +18,10 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-22: Hook new listeners: known hits (hits.js, /api/m/hits), first 8 songs hits only then finds (blendMix/hitsFirst), spam finds out, artist picker, Use my YouTube, Play my mix; Dig or Toss silent + on desktop Home; eval 0.83/0.86/0.56 same, 67 unit, 18 e2e.
 - 2026-12-14: Friends-ready pass: follow artists (library + recs boost), sleep timer, share song, Song info tab (replaced fake Lyrics), recent searches, retry on every error, play buffering ring, genre cover retry, no "coming soon"; eval 0.83/0.86/0.56 same, audit 0, 59 unit, e2e.
 - 2026-12-12: Genre tiles show real covers + dark fade (/api/m/genre-art), live Dig or Toss deck (/api/m/fresh: underground trending + new uploads + random gems, swiped ids in niche:tossed, never repeats), artist retry, Get the app page; 10 e2e.
-- 2026-12-12: Dig or Toss (#/toss): Dig it (right, like + save) / Toss it (left, skip) on 15s clips, adaptive deck, dirt burst, spin toss, dig pile, streaks, haptics, kit sounds (app/sfx, scripts/sfx style, mute chip), radio seed retry; 57 unit, 8 e2e.
+- 2026-12-12: Dig or Toss (#/toss): Dig it (right, like + save) / Toss it (left, skip) on 15s clips, adaptive deck, dirt burst, spin toss, dig pile, streaks, haptics, radio seed retry; 57 unit, 8 e2e.
 - 2026-12-10: OrbBeat embedding on (16/16), Jamendo CC source (home row, artist/radio, JAMENDO_ID), YouTube import live (YOUTUBE_API_KEY, orbbeat project), owner test play removed; eval 0.83/0.86/0.56, home 419ms, 8 e2e.
 - 2026-12-10: Fuller + real: 4397 gems (0 big), owner-only OrbBeat row (embeddable videos), old demo page gone, taste test asks likely moods, /api/me one D1 trip; eval 0.805/0.94/0.57, home 420ms, 6 e2e.
 - 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.
