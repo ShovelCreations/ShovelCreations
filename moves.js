@@ -3,8 +3,10 @@
 import { nameKey, cleanSong } from './app/core.js';
 import { BADLINK, linkKind, sameSong, sameTitle, songKey, splitArtists } from './app/moves.js';
 import { audius, normList } from './music.js';
+import { HIT_CH } from './hits.js';
+import { bookOf, missKey } from './songs.js';
 
-const UA = 'NicheApp/1.0 (playlist import)', MAX = 500, DAY = 864e5, UNITS = 1500; // UNITS: YouTube quota imports may use per day (the jobs share the same 10,000)
+const UA = 'NicheApp/1.0 (playlist import)', MAX = 500, DAY = 864e5, UNITS = 3000, SEARCHES = 12; // UNITS: YouTube quota imports may use per day (the jobs share the same 10,000)
 const VID = /^[A-Za-z0-9_-]{11}$/, s = (x, n = 200) => String(x || '').trim().slice(0, n);
 const CLOSED = { error: 'Could not read that playlist. Make sure it is public.', status: 400 };
 const page = url => fetch(url, { headers: { 'user-agent': UA, accept: 'text/html', 'accept-language': 'en' }, redirect: 'follow' });
@@ -31,10 +33,10 @@ export function readApple(html) {
 }
 
 // ---- YouTube Data API, with a daily limit so imports can't starve the music jobs ----
-const today = () => 'units|' + new Date().toISOString().slice(0, 10);
-async function spend(env, n) {
-  const r = await env.DB.prepare('INSERT INTO imp(k, j, t) VALUES(?, ?, ?) ON CONFLICT(k) DO UPDATE SET j = CAST(CAST(j AS INTEGER) + ? AS TEXT) RETURNING CAST(j AS INTEGER) n').bind(today(), String(n), Date.now(), n).first();
-  return r.n <= UNITS;
+const today = () => new Date().toISOString().slice(0, 10);
+async function spend(env, n, what = 'units|', max = UNITS) {
+  const r = await env.DB.prepare('INSERT INTO imp(k, j, t) VALUES(?, ?, ?) ON CONFLICT(k) DO UPDATE SET j = CAST(CAST(j AS INTEGER) + ? AS TEXT) RETURNING CAST(j AS INTEGER) n').bind(what + today(), String(n), Date.now(), n).first();
+  return r.n <= max;
 }
 const yt = async (env, path, q) => { const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key: env.YOUTUBE_API_KEY })); if (!r.ok) throw Object.assign(new Error('youtube ' + r.status), { status: r.status }); return r.json(); };
 const VF = 'items(id,status(embeddable,privacyStatus),contentDetails(duration,regionRestriction))'; // ask only for what we read
@@ -103,46 +105,75 @@ const parse = j => { try { return JSON.parse(j); } catch { return null; } };
 const marks = l => l.map(() => '?').join(',');
 const vidTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: s(it.t), a: s(it.a, 120) || 'YouTube', aid: it.ch ? 'yc' + it.ch : '', art: 'https://i.ytimg.com/vi/' + it.vid + '/hqdefault.jpg', d: it.d || 0, g: '', m: '', tags: [] });
 const best = (want, l) => l.filter(t => sameSong(want, t)).map(t => [(want.d && t.d ? Math.min(60, Math.abs(want.d - t.d)) : 30) + (songKey(want.t) === songKey(t.t) ? 0 : 20), t]).sort((x, y) => x[0] - y[0]).map(x => x[1])[0] || null;
-// an artist's own channel (handle guess, 1 unit) and its 50 most played videos (1 unit); kept 25 days, so the next import is free
-async function artistVideos(env, an, name, known) {
-  let ch = known || '';
-  const hn = an.replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ł/g, 'l').replace(/đ/g, 'd'); // handles are plain letters: BØRNS -> borns
-  if (!ch) for (const h of [hn, hn + 'official', hn + 'music']) {
-    if (!/^[a-z0-9]{2,30}$/.test(h)) break;
-    const c = ((await yt(env, 'channels', { part: 'snippet,statistics', forHandle: h })).items || [])[0];
-    if (c && nameKey(c.snippet.title) === an && (+c.statistics.subscriberCount || 0) >= 500) { ch = c.id; break; }
-  }
-  const l = ch ? ((await yt(env, 'playlistItems', { part: 'snippet', maxResults: 50, playlistId: 'UULP' + ch.slice(2), fields: 'items/snippet(title,resourceId/videoId)' }).catch(e => { if (e.status === 404) return {}; throw e; })).items || []).map(x => { const c = cleanSong(x.snippet.title, name); return [x.snippet.resourceId.videoId, s(c.t), x.snippet.title.slice(0, 120)]; }) : [];
-  await env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)').bind('ch|' + an, JSON.stringify({ ch, l }), Date.now()).run();
-  return { ch, l };
+// an artist's own channels: Wikidata (joined on the Deezer artist id, no key), else handle guesses; plus their VEVO channel
+const soon = (url, o = {}) => fetch(url, { ...o, headers: { 'user-agent': UA, ...(o.headers || {}) }, signal: AbortSignal.timeout(5000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+async function wikiChannels(list) { // [[key, name]] -> Map key -> [channel ids]
+  const ids = new Map(), out = new Map();
+  await Promise.all(list.map(async ([k, n]) => { const j = await soon('https://api.deezer.com/search/artist?limit=5&q=' + encodeURIComponent(n)), a = ((j || {}).data || []).filter(x => nameKey(x.name) === k).sort((x, y) => y.nb_fan - x.nb_fan)[0]; if (a) ids.set(String(a.id), k); }));
+  if (!ids.size) return out;
+  const q = 'SELECT ?d ?y WHERE { VALUES ?d {' + [...ids.keys()].map(x => '"' + x + '"').join(' ') + '} ?i wdt:P2722 ?d; wdt:P2397 ?y. }', j = await soon('https://query.wikidata.org/sparql?query=' + encodeURIComponent(q), { headers: { accept: 'application/sparql-results+json' } });
+  for (const b of (((j || {}).results || {}).bindings) || []) { const k = ids.get(b.d.value); if (k && HIT_CH.test(b.y.value)) out.set(k, [...(out.get(k) || []), b.y.value].slice(0, 2)); }
+  return out;
 }
-// items: up to 6 { t, a, d, vid }. Answer: one track or null for each. (Small groups keep each call inside the free plan's limits.)
+// the 50 most played videos and up to 150 uploads of an artist; kept 25 days, so the next import is free
+const LF = { part: 'snippet', maxResults: 50, fields: 'nextPageToken,items/snippet(title,resourceId/videoId)' };
+async function artistVideos(env, an, known) {
+  const chs = [...(known || [])], hn = an.replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ł/g, 'l').replace(/đ/g, 'd'); // handles are plain letters: BØRNS -> borns
+  if (chs.length < 2 && /^[a-z0-9]{2,30}$/.test(hn)) for (const h of chs.length ? [hn + 'vevo'] : [hn, hn + 'music', hn + 'vevo']) {
+    const c = ((await yt(env, 'channels', { part: 'snippet,statistics', forHandle: h, fields: 'items(id,snippet/title,statistics/subscriberCount)' })).items || [])[0];
+    if (c && nameKey(c.snippet.title) === an && (+c.statistics.subscriberCount || 0) >= 200 && !chs.includes(c.id)) chs.push(c.id);
+  }
+  const l = new Map(), take = (ch, r) => { for (const x of r.items || []) l.set(x.snippet.resourceId.videoId, [x.snippet.resourceId.videoId, x.snippet.title.slice(0, 120), ch]); return r.nextPageToken; };
+  const get = (id, tok) => yt(env, 'playlistItems', { ...LF, playlistId: id, ...(tok ? { pageToken: tok } : {}) }).catch(e => { if (e.status === 404) return {}; throw e; });
+  for (const [n, ch] of chs.slice(0, 2).entries()) { const [a, b] = await Promise.all([get('UULP' + ch.slice(2)), get('UU' + ch.slice(2))]); take(ch, a); const tok = take(ch, b); if (tok && !n) take(ch, await get('UU' + ch.slice(2), tok)); }
+  const v = { ch: chs, l: [...l.values()] };
+  await env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)').bind('av|' + an, JSON.stringify(v), Date.now()).run();
+  return v;
+}
+// videos of this artist with the wanted title. The long-word check first: cleaning hundreds of titles costs too much CPU.
+export function pick(want, name, l) {
+  const low = x => String(x).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase(), w = low(want).replace(/[([].*$/, '').split(/[^\p{L}\p{N}]+/u).sort((x, y) => y.length - x.length)[0] || '';
+  return l.filter(y => low(y[1]).includes(w) && !/#?shorts\b/i.test(y[1])).map(y => ({ vid: y[0], t: s(cleanSong(y[1], name).t), a: name, ch: y[2] })).filter(y => sameTitle(want, y.t)).slice(0, 6);
+}
+const first = x => x.a.split(/\s*[,;]\s*/)[0];
+// one YouTube search per call for a song no channel list had; only the artist's own channel, VEVO or Topic counts
+async function searchSong(env, x, tp) {
+  const n = first(x), names = splitArtists(x.a), r = await yt(env, 'search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: 10, ...(tp ? { q: x.t, channelId: tp } : { q: n + ' ' + x.t }), fields: 'items(id/videoId,snippet(title,channelTitle,channelId))' });
+  return (r.items || []).map(i => ({ vid: i.id.videoId, title: plain(i.snippet.title), by: i.snippet.channelTitle, ch: i.snippet.channelId })).filter(i => names.includes(nameKey(i.by))).map(i => ({ vid: i.vid, t: s(cleanSong(i.title, i.by).t), a: n, ch: i.ch })).filter(i => sameTitle(x.t, i.t));
+}
+// items: up to 6 { t, a, d, vid } (the app sends 4). Answer: one track or null for each. (Small groups keep each call inside the free plan's limits.)
 export async function find(env, list) {
   const items = (Array.isArray(list) ? list : []).slice(0, 6).map(x => ({ t: s(x && x.t), a: s(x && x.a), d: Math.max(0, Number(x && x.d) || 0), vid: VID.test((x && x.vid) || '') ? x.vid : '' })), out = items.map(x => x.vid ? vidTrack(x) : null);
   const open = () => items.map((x, i) => [x, i]).filter(([x, i]) => !out[i] && x.t), put = (i, t) => { if (t) out[i] = t; };
   // 1) songs we already list
   const ans = [...new Set(open().flatMap(([x]) => splitArtists(x.a)))].slice(0, 30);
   if (ans.length) {
-    const l = (await env.DB.prepare('SELECT j FROM hits WHERE an IN (' + marks(ans) + ') LIMIT 300').bind(...ans).all()).results.map(r => parse(r.j)).filter(Boolean);
+    const l = (await env.DB.batch([bookOf(env, ans), env.DB.prepare('SELECT j FROM hits WHERE an IN (' + marks(ans) + ') LIMIT 300').bind(...ans)])).flatMap(r => r.results).map(r => parse(r.j)).filter(Boolean);
     for (const [x, i] of open()) put(i, best(x, l));
   }
   // 2) Audius, only when the artist is the same
   await Promise.all(open().map(async ([x, i]) => put(i, best(x, await audius('/tracks/search', { query: (x.a.split(',')[0] + ' ' + x.t).trim().slice(0, 100), limit: 5 }).then(normList).catch(() => [])))));
-  // 3) the artist's own YouTube channel
-  const left = open().filter(([x]) => x.a), firsts = new Map(left.map(([x]) => { const n = x.a.split(/\s*[,;]\s*/)[0]; return [nameKey(n), n]; }).filter(([k]) => k));
-  if (firsts.size && env.YOUTUBE_API_KEY) {
-    const ks = [...firsts.keys()], [c, h] = await env.DB.batch([env.DB.prepare('SELECT k, j FROM imp WHERE t > ? AND k IN (' + marks(ks) + ')').bind(Date.now() - 25 * DAY, ...ks.map(k => 'ch|' + k)), env.DB.prepare('SELECT an, ch FROM hitch WHERE an IN (' + marks(ks) + ')').bind(...ks)]);
-    const have = new Map(c.results.map(r => [r.k.slice(3), parse(r.j)])), known = new Map(h.results.map(r => [r.an, r.ch])), need = ks.filter(k => !have.get(k));
-    if (!need.length || await spend(env, need.length * 3 + 1)) try {
-      await Promise.all(need.map(async k => have.set(k, await artistVideos(env, k, firsts.get(k), known.get(k)).catch(() => null))));
-      const cand = left.map(([x, i]) => { const n = x.a.split(/\s*[,;]\s*/)[0], v = have.get(nameKey(n)); return [x, i, v ? v.l.filter(y => sameTitle(x.t, y[1]) && !/#?shorts\b/i.test(y[2])).slice(0, 6).map(y => ({ vid: y[0], t: y[1], a: n, ch: v.ch })) : []]; });
-      const ids = [...new Set(cand.flatMap(y => y[2].map(z => z.vid)))].slice(0, 50);
-      if (ids.length) {
-        const ok = new Map(((await yt(env, 'videos', { part: 'status,contentDetails', id: ids.join(','), maxResults: 50, fields: VF })).items || []).filter(playable).map(v => [v.id, secs(v.contentDetails.duration)]));
-        for (const [x, i, l] of cand) put(i, best(x, l.filter(y => ok.get(y.vid) >= 60 && ok.get(y.vid) <= 1200).map(y => vidTrack({ ...y, d: ok.get(y.vid) }))));
-      }
-    } catch (e) { console.log('import youtube', String(e)); }
-  }
+  // 3) the artist's own YouTube channels, then one search
+  const left = open().filter(([x]) => x.a), firsts = new Map(left.map(([x]) => [nameKey(first(x)), first(x)]).filter(([k]) => k));
+  if (firsts.size && env.YOUTUBE_API_KEY) try {
+    const ks = [...firsts.keys()], [c, h] = await env.DB.batch([env.DB.prepare('SELECT k, j FROM imp WHERE t > ? AND k IN (' + marks(ks) + ')').bind(Date.now() - 25 * DAY, ...ks.map(k => 'av|' + k)), env.DB.prepare('SELECT an, ch FROM hitch WHERE an IN (' + marks(ks) + ')').bind(...ks)]);
+    const have = new Map(c.results.map(r => [r.k.slice(3), parse(r.j)])), known = new Map(h.results.map(r => [r.an, [r.ch]]));
+    const need = ks.filter(k => !have.get(k)).slice(0, 4);
+    if (need.length && await spend(env, need.length * 7)) {
+      const wiki = await wikiChannels(need.filter(k => !known.has(k)).map(k => [k, firsts.get(k)]));
+      await Promise.all(need.map(async k => have.set(k, await artistVideos(env, k, known.get(k) || wiki.get(k)).catch(() => null))));
+    }
+    const cand = left.map(([x, i]) => { const v = have.get(nameKey(first(x))); return [x, i, v ? pick(x.t, first(x), v.l) : []]; }), none = cand.find(y => !y[2].length);
+    if (none && await spend(env, 1, 'srch|', SEARCHES)) none[2] = await searchSong(env, none[0], (have.get(nameKey(first(none[0]))) || {}).tp).catch(() => []);
+    const ids = [...new Set(cand.flatMap(y => y[2].map(z => z.vid)))].slice(0, 50);
+    if (ids.length) {
+      const ok = new Map(((await yt(env, 'videos', { part: 'status,contentDetails', id: ids.join(','), maxResults: 50, fields: VF })).items || []).filter(playable).map(v => [v.id, secs(v.contentDetails.duration)]));
+      for (const [x, i, l] of cand) put(i, best(x, l.filter(y => ok.get(y.vid) >= 60 && ok.get(y.vid) <= 1200).map(y => vidTrack({ ...y, d: ok.get(y.vid) }))));
+    }
+  } catch (e) { console.log('import youtube', String(e)); }
+  // 4) still missing: ask the daily job to look (song names only, never who asked)
+  const miss = open().map(([x]) => ({ an: nameKey(first(x)), k: songKey(x.t), t: x.t, a: x.a, d: x.d })).filter(x => x.an && x.k && x.an.length <= 60 && x.k.length <= 80);
+  if (miss.length) await env.DB.batch(miss.map(x => env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)').bind(missKey(x.an, x.k), JSON.stringify({ t: x.t, a: x.a, d: x.d }), Date.now()))).catch(() => {});
   return out;
 }
 export const tidy = env => env.DB.prepare('DELETE FROM imp WHERE t < ?').bind(Date.now() - 28 * DAY).run(); // YouTube data is refreshed or dropped within 30 days

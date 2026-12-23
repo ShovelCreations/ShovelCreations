@@ -7,6 +7,7 @@ import { meta as stickyMeta, blend } from './sticky.js';
 import { audius, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
+import { loadSongs, missList, tiktokList, risingList, weave2, bookSearch, bookTrack, bookCh } from './songs.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
 const TRACK_ID = /^[A-Za-z0-9]{1,20}$/, SHARE_ID = /^[a-z0-9]{10}$/;
@@ -248,7 +249,7 @@ async function api(req, env, url, ctx) {
   if (am) return artProxy(req, ctx, am[1], am[2], (url.searchParams.get('h') || '').split(',').filter(h => /^[a-z0-9.-]{3,80}$/i.test(h)).slice(0, 5));
   if (p === '/api/m/search' && m === 'GET') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 100); if (!q) return json({ tracks: [] });
-    return cached(req, ctx, 300, async () => { const [hits, more] = await Promise.all([hitSearch(env, q).catch(() => []), audius('/tracks/search', { query: q, limit: 40 }).then(normList).catch(e => e)]);
+    return cached(req, ctx, 300, async () => { const [hits, more] = await Promise.all([Promise.all([hitSearch(env, q).catch(() => []), bookSearch(env, q).catch(() => [])]).then(([a, b]) => weave2(a, b).slice(0, 20)), audius('/tracks/search', { query: q, limit: 40 }).then(normList).catch(e => e)]);
       if (more instanceof Error && !hits.length) throw more;
       return { tracks: [...hits, ...(more instanceof Error ? [] : more)] }; });
   }
@@ -313,13 +314,14 @@ async function api(req, env, url, ctx) {
   });
   if (p === '/api/m/jamendo' && m === 'GET') { const g = url.searchParams.get('genre') || '', r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
     return cached(req, ctx, 900, async () => ({ tracks: jmList(await jamendo(env, 'tracks', { ...(g ? { tags: jmTag(g) } : {}), limit: 30, offset: 30 * (r % 4), order: 'popularity_month' }), g) })); }
-  if (p === '/api/m/mid' && m === 'GET') return cached(req, ctx, 900, async () => ({ tracks: await midList(env, url) })); // artists with under 1M followers
+  if (p === '/api/m/mid' && m === 'GET') return cached(req, ctx, 900, async () => { const g = (url.searchParams.get('g') || '').split(',').filter(Boolean).slice(0, 4), [a, b] = await Promise.all([midList(env, url), risingList(env, g).catch(() => [])]); return { tracks: weave2(a, b).slice(0, 40) }; }); // artists with under 1M followers
+  if (p === '/api/m/tiktok' && m === 'GET') return cached(req, ctx, 900, async () => ({ tracks: await tiktokList(env) })); // songs people know from TikTok
   if (p === '/api/m/yt' && m === 'GET') { const g = (url.searchParams.get('genre') || '').slice(0, 40), r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
     return cached(req, ctx, 900, async () => ({ tracks: (await ytTracks(env, g ? [g] : [], 90, 30 * (r % 3))).slice(0, 40) })); }
   if ((mm = p.match(/^\/api\/m\/(track|radio)\/yt([A-Za-z0-9_-]{11})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
     const row = await env.DB.prepare('SELECT j, ch, genre FROM yt WHERE id=?').bind(mm[2]).first(), seed = row ? JSON.parse(row.j) : null;
     if (!seed) { // a known hit, or a song from the listener's own YouTube (then the app sends its genre, artist channel and scene)
-      const q = k => (url.searchParams.get(k) || '').slice(0, 40), hit = await hitTrack(env, mm[2]); if (mm[1] === 'track') return { track: hit };
+      const q = k => (url.searchParams.get(k) || '').slice(0, 40), hit = await hitTrack(env, mm[2]) || await bookTrack(env, mm[2]); if (mm[1] === 'track') return { track: hit };
       const s = hit || { id: 'yt' + mm[2], g: q('g'), m: '', tags: q('sc') ? [q('sc')] : [], aid: HIT_CH.test(q('c').slice(2)) ? q('c') : '' };
       const r = await hitRadio(env, s, s.g ? await ytTracks(env, [s.g], 20).catch(() => []) : []); return hit ? r : { tracks: r.tracks.slice(1) };
     }
@@ -328,7 +330,7 @@ async function api(req, env, url, ctx) {
     return { tracks: mixRadio(seed, [await ytTracks(env, [], 20, 0, row.ch), await ytTracks(env, [row.genre], 60)]) };
   });
   if ((mm = p.match(/^\/api\/m\/artist\/yc(UC[A-Za-z0-9_-]{22})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
-    const own = await ytTracks(env, [], 50, 0, mm[1]), top = await hitsOf(env, mm[1]), has = new Set(top.map(t => t.id)), ts = [...top, ...own.filter(t => !has.has(t.id))];
+    const own = await ytTracks(env, [], 50, 0, mm[1]), top = weave2(await hitsOf(env, mm[1]), await bookCh(env, mm[1])), has = new Set(top.map(t => t.id)), ts = [...top, ...own.filter(t => !has.has(t.id))];
     return { tracks: ts, artist: ts[0] ? { name: ts[0].a, f: ts[0].f, ...(ts[0].hit ? { big: 1 } : {}), n: ts.length, loc: '' } : null };
   });
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
@@ -395,6 +397,8 @@ async function api(req, env, url, ctx) {
     }
     if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${MID.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
     if (p === '/api/gems/hitch' && m === 'GET') return json({ ch: await hitArtists(env) });
+    if (p === '/api/gems/songs' && m === 'GET') return json({ miss: await missList(env) });
+    if (p === '/api/gems/songs' && m === 'POST') return json(await loadSongs(env, body, DAY));
     if (p === '/api/gems/hits' && m === 'POST') return json(await loadHits(env, body, DAY));
     if (p === '/api/gems/yt' && m === 'POST') { // rows from scripts/yt/pull.mjs: public stats only, score computed here
       const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0));

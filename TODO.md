@@ -1,12 +1,14 @@
 # TODO
 
 ## Now
-- Playlist converter on the preview since 2026-12-22 (moves.js, app/moves.js). In: Spotify (first 100), Apple, YouTube, Deezer, Tidal (first 50) links, or CSV/pasted list; other apps via a tunemymusic.com file. Out: YouTube list, CSV, copy + TuneMyMusic (16 apps). Weak spot: match rate (about half of new chart songs). YouTube links not yet proven on live.
+- Playlist converter on the preview since 2026-12-22 (moves.js, app/moves.js). In: Spotify (first 100), Apple, YouTube, Deezer, Tidal (first 50) links, or CSV/pasted list; other apps via a tunemymusic.com file. Out: YouTube list, CSV, copy + TuneMyMusic (16 apps). YouTube links not yet proven on live.
+- Song book since 2026-12-23 (songs.js, scripts/yt/songs.mjs, songs.yml daily 10:41 UTC): real YouTube videos for TikTok hits, indie and chart songs + every artist's video titles for imports; a quarter of ~2,200 artists a day. First load 779 songs, 478 artists (73% of the songs wanted; 415 TikTok, 299 by artists under 1M). Misses are mostly songs only on "Topic" channels: 35 searches a day chip away. Check the daily run and that home rows "Big on TikTok" and "Rising artists" show on live.
 - D1 free limit (5M row reads/day, resets 00:00 UTC) ran out 2026-12-23: sign-up, sign-in and import gave 500. Random pools now hourly (kept() in hits.js); measure reads/day, then run the full live e2e once (pixel is untested) and purge @example.com users.
 - Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 - yt.yml pulls new small-channel YouTube music every 6h (YOUTUBE_API_KEY + GEMS_KEY secrets, ~1k quota units/run); 180 songs on 2026-12-12. Sticky score = sticky.js (likes/talk/reach/pace + in-app plays). Watch for junk titles; extend BAD in scripts/yt/pull.mjs.
-- hits.yml refreshes known hits daily (09:23 UTC, 24 artist searches); 3249 songs, 259 of 325 artists on 2026-12-22. Check that Bad Bunny, Zach Bryan and BTS got found. YouTube quota is 10k units/day shared with yt.yml; manual runs do 0 searches.
+- YouTube searches: 100 a day in all = songs 35, yt 40, hits 8, live imports 12.
+- hits.yml refreshes known hits daily (09:23 UTC); 3249 songs, 259 of 325 artists on 2026-12-22. Check that Bad Bunny, Zach Bryan and BTS got found. YouTube quota is 10k units/day shared with yt.yml; manual runs do 0 searches.
 - "Use my YouTube" (youtube.readonly, read in the browser only): Google app is unverified, so a warning screen + 100 users for life. Not tried with a real account yet; verify the app before a big launch.
 - Free plan 10ms CPU: recs and PBKDF2 signup sit near the limit; heavy eval runs cause brief 1102s. Run e2e with BASE_URL=preview (local dev has no gems/keys).
 

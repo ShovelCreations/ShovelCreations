@@ -452,6 +452,9 @@ test('move playlists: import a list, a file and an Apple Music link, then export
   // artists with under 1M followers get their own row
   await expect(page.locator('#h-mid h2')).toHaveText('Rising artists');
   await page.locator('#h-mid').scrollIntoViewIfNeeded(); await page.waitForTimeout(1200); await shot('rising');
+  // songs people know from TikTok (the song book)
+  await expect(page.locator('#h-tt h2')).toHaveText('Big on TikTok'); expect(await page.locator('#h-tt .card').count()).toBeGreaterThan(9);
+  await page.locator('#h-tt').scrollIntoViewIfNeeded(); await page.waitForTimeout(1200); await shot('tiktok');
   // the saved playlist: the lost song stays listed, and can be looked up again
   await page.goto('/app/#/library'); await page.locator('.lib-item', { hasText: 'My list' }).click();
   await expect(page.locator('#pl-miss')).toContainText('Not A Real Song 99');
