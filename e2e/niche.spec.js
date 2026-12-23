@@ -255,6 +255,7 @@ test('YouTube song plays in the official YouTube player', async ({ page }, info)
 });
 
 test('Jamendo song plays from its artist page', async ({ page }, info) => {
+  test.skip(!process.env.BASE_URL, 'the Jamendo key exists only on the live preview');
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto('/app/#/signup');

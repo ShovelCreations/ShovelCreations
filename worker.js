@@ -144,26 +144,38 @@ async function artProxy(req, ctx, cid, size, hosts) {
 const GEM_FILL = `UPDATE gems SET f = COALESCE(json_extract(raw,'$.user.follower_count'),0), j = json_object('id',id,'title',json_extract(raw,'$.title'),'duration',json_extract(raw,'$.duration'),'genre',genre,'mood',json_extract(raw,'$.mood'),
   'tags',json_extract(raw,'$.tags'),'play_count',plays,'artwork',json(json_extract(raw,'$.artwork')),'user',json_object('id',json_extract(raw,'$.user.id'),'name',json_extract(raw,'$.user.name'),'follower_count',json_extract(raw,'$.user.follower_count'))) WHERE j IS NULL AND json_valid(raw)`;
 const GEM_SQL = `SELECT j FROM gems WHERE j IS NOT NULL AND plays <= ${NICHE.plays} AND f <= ${NICHE.followers}`;
+const GEM_RANK = 'COALESCE(sticky, catchy)';
+// best rows of each genre, taking turns: one query per genre walks its index, so only the rows shown are read (IN (...) read whole genres)
+async function topOf(env, sql, order, genres, limit, offset) {
+  const n = genres.length || 1, lim = Math.ceil(limit / n), off = Math.floor(offset / n);
+  const st = env.DB.prepare(`${sql}${genres.length ? ' AND genre = ?' : ''} ORDER BY ${order} DESC LIMIT ? OFFSET ?`);
+  const rs = await env.DB.batch((genres.length ? genres.map(g => [g]) : [[]]).map(a => st.bind(...a, lim, off)));
+  return Array.from({ length: lim }, (_, i) => rs.map(r => r.results[i])).flat().filter(Boolean).map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(Boolean);
+}
 async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
-  const col = { party: 'party', chill: 'chill' }[sort] || 'COALESCE(sticky, catchy)', per = {};
-  const rs = await env.DB.prepare(`${GEM_SQL}${genres.length ? ` AND genre IN (${genres.map(() => '?').join(',')})` : ''} ORDER BY ${col} DESC LIMIT ? OFFSET ?`).bind(...genres, limit, offset).all();
-  return nicheList(rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } })).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
+  const col = { party: 'party', chill: 'chill' }[sort] || GEM_RANK, per = {};
+  return nicheList(await topOf(env, GEM_SQL, col, genres, limit, offset)).filter(t => (per[t.aid] = (per[t.aid] || 0) + 1) <= 2);
 }
 // YouTube finds: pulled every 6h by scripts/yt/pull.mjs, ranked by sticky.js; played only through the official embed
 const YT_VID = /^[A-Za-z0-9_-]{11}$/, YT_CH = /^UC[A-Za-z0-9_-]{22}$/;
 async function ytTracks(env, genres = [], limit = 120, offset = 0, ch = '') {
-  const per = {}, w = ch ? ' AND ch = ?' : genres.length ? ` AND genre IN (${genres.map(() => '?').join(',')})` : '';
-  const rs = await env.DB.prepare(`SELECT j FROM yt WHERE views <= ${MID.plays} AND subs <= ${MID.followers}${w} ORDER BY sticky DESC LIMIT ? OFFSET ?`).bind(...(ch ? [ch] : genres), limit, offset).all();
-  return rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(t => t && (ch || (per[t.aid] = (per[t.aid] || 0) + 1) <= 2));
+  const per = {}, sql = `SELECT j FROM yt WHERE views <= ${MID.plays} AND subs <= ${MID.followers}`;
+  const l = ch ? (await env.DB.prepare(sql + ' AND ch = ? ORDER BY sticky DESC LIMIT ? OFFSET ?').bind(ch, limit, offset).all()).results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }) : await topOf(env, sql, 'sticky', genres, limit, offset);
+  return l.filter(t => t && (ch || (per[t.aid] = (per[t.aid] || 0) + 1) <= 2));
 }
 async function cached(req, ctx, ttl, fn) {
   const ku = new URL(req.url); ku.searchParams.set('_cv', '15'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
-  const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
+  const old = new Request(ku.toString() + '&_old=1', { method: 'GET' }); // last good answer, kept a week for when the database or a music source is down
+  let body; try { body = await fn(); } catch (e) {
+    const was = await c.match(old); if (!was) throw e;
+    console.log('served old copy', String(e)); return new Response(was.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-old': '1' } });
+  }
+  const empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
   if (body && body._ttl) { ttl = body._ttl; delete body._ttl; }
   const r = json(body, 200, { 'cache-control': empty ? 'no-store' : `public, max-age=${ttl}` });
-  if (!empty) ctx.waitUntil(c.put(key, r.clone()));
+  if (!empty) ctx.waitUntil(Promise.all([c.put(key, r.clone()), c.put(old, new Response(r.clone().body, { headers: { 'cache-control': 'public, max-age=604800' } }))]));
   return r;
 }
 export const ytTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: String(it.t).slice(0, 200), a: String(it.a || it.ch || 'YouTube').slice(0, 120), aid: '', art: `https://i.ytimg.com/vi/${it.vid}/hqdefault.jpg`, d: 0, g: '', m: '', tags: [] });
@@ -260,14 +272,15 @@ async function api(req, env, url, ctx) {
     return cached(req, ctx, 900, async () => ({ tracks: (await gemTracks(env, url.searchParams.get('sort'), g ? [g] : [], g ? 200 : 260)).slice(0, 200) }));
   }
   if (p === '/api/m/gems/genres' && m === 'GET') { // Dig screen chips: genres in the gems catalog, biggest first
-    return cached(req, ctx, 900, async () => ({ genres: (await env.DB.prepare("SELECT genre g, COUNT(*) n FROM gems WHERE genre != '' GROUP BY genre HAVING n >= 5 ORDER BY n DESC").all()).results }));
+    return cached(req, ctx, 900, async () => ({ genres: await kept(env, 'gem-genres', 864e5, async () => (await env.DB.prepare("SELECT genre g, COUNT(*) n FROM gems WHERE genre != '' GROUP BY genre HAVING n >= 5 ORDER BY n DESC").all()).results) }));
   }
   if (p === '/api/m/genre-art' && m === 'GET') { // Search tiles: one cover per genre from its best-scored gem, changes daily
     const day = Math.floor(Date.now() / 864e5) % 5;
     return cached(req, ctx, 21600, async () => {
-      const rs = await kept(env, 'art|' + day, 864e5, async () => (await env.DB.prepare(`SELECT genre, j FROM (SELECT genre, j, ROW_NUMBER() OVER (PARTITION BY genre ORDER BY COALESCE(sticky, catchy) DESC) k FROM gems WHERE genre != '' AND j IS NOT NULL) WHERE k = ?`).bind(day + 1).all()).results);
-      const art = {}; for (const r of rs) { try { const a = JSON.parse(r.j).art; if (a) art[r.genre] = a; } catch { /* bad row */ } }
-      const want = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x) && !art[x]).slice(0, 24); // not in gems yet: use this week's trending cover
+      const gs = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x)).slice(0, 24), st = env.DB.prepare(`${GEM_SQL} AND genre = ? ORDER BY ${GEM_RANK} DESC LIMIT 1 OFFSET ?`);
+      const rs = gs.length ? await env.DB.batch(gs.map(g => st.bind(g, day))).catch(() => []) : []; // database down: the live covers below still work
+      const art = {}; rs.forEach((r, i) => { try { const t = normTrack(JSON.parse(r.results[0].j)); if (t && t.art) art[gs[i]] = t.art; } catch { /* no gem in this genre yet */ } });
+      const want = gs.filter(g => !art[g]); // not in gems yet: use this week's trending cover
       const fill = (g, time) => audius('/tracks/trending', { genre: g, time, limit: 8 }).then(l => { const t = normList(l).find(x => x.art); if (t) art[g] = t.art; }).catch(() => {});
       await Promise.all(want.map(g => fill(g, 'week')));
       await Promise.all(want.filter(g => !art[g]).map(g => fill(g, 'allTime'))); // quiet genres: no trending this week
@@ -278,7 +291,7 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/fresh' && m === 'GET') { // Dig or Toss deck: live every time (underground trending, newest uploads) + a random slice of gems and YouTube finds
     const g = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x)).slice(0, 3), s = Math.abs(parseInt(url.searchParams.get('s'), 10) || 0) % 40;
     return cached(req, ctx, 600, async () => {
-      const pick = g[s % (g.length || 1)], pool = x => kept(env, 'gems|' + x, 36e5, async () => (await env.DB.prepare(`${GEM_SQL}${x ? ' AND genre = ?' : ''} ORDER BY random() LIMIT ${x ? 150 : 300}`).bind(...(x ? [x] : [])).all()).results.map(r => r.j));
+      const pick = g[s % (g.length || 1)], pool = x => kept(env, 'gems|' + x, 4 * 36e5, async () => (await env.DB.prepare(`${GEM_SQL}${x ? ' AND genre = ?' : ''} ORDER BY random() LIMIT ${x ? 150 : 300}`).bind(...(x ? [x] : [])).all()).results.map(r => r.j));
       const [ug, nw, gm] = await Promise.all([
         audius('/tracks/trending/underground', { limit: 60, offset: (s % 5) * 60 }).catch(() => []),
         pick ? audius('/tracks/search', { genre: pick, sort_method: 'recent', limit: 40 }).catch(() => []) : [],
@@ -391,12 +404,13 @@ async function api(req, env, url, ctx) {
       const n = x => Math.max(0, Math.min(100, Number(x) || 0));
       const st = env.DB.prepare('INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES(?,?,?,?,?,?,?,?)');
       if (rows.length) await env.DB.batch(rows.map(r => st.bind(String(r.id), JSON.stringify(r.raw).slice(0, 8000), String(r.genre || '').slice(0, 40), n(r.catchy), n(r.party), n(r.chill), Math.max(0, r.plays | 0), now)));
+      if (rows.length) await env.DB.prepare(GEM_FILL + ' AND id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rows.map(r => String(r.id)))).run();
+      if (!body.last) return json({ loaded: rows.length }); // whole-table work only once per job, on the last batch
       await env.DB.prepare('DELETE FROM gems WHERE t < ?').bind(now - 45 * DAY).run();
-      await env.DB.prepare(GEM_FILL).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
     }
     if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${MID.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
-    if (p === '/api/gems/hitch' && m === 'GET') return json({ ch: await hitArtists(env) });
+    if (p === '/api/gems/hitch' && m === 'GET') return json({ ch: await hitArtists(env, true) });
     if (p === '/api/gems/songs' && m === 'GET') return json({ miss: await missList(env) });
     if (p === '/api/gems/songs' && m === 'POST') return json(await loadSongs(env, body, DAY));
     if (p === '/api/gems/hits' && m === 'POST') return json(await loadHits(env, body, DAY));
@@ -415,6 +429,7 @@ async function api(req, env, url, ctx) {
         if (mt >= 40) ops.push(sc.bind(r.ch, j.g, j.f, now)); // good channel: the job pulls its next uploads cheaply
       }
       await env.DB.batch(ops);
+      if (!body.last) return json({ loaded: rows.length });
       await env.DB.prepare('DELETE FROM yt WHERE t < ?').bind(now - 120 * DAY).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM yt').first()).n });
     }
@@ -611,6 +626,6 @@ export default {
     // (any page outside /app/ too, or unknown paths fall back to that demo)
     if (url.hostname.endsWith('.workers.dev') && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/app/') && !/^\/(privacy|terms)(\.html)?$|\.(css|svg|png|webmanifest)$/.test(url.pathname)) return Response.redirect(url.origin + '/app/', 302);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { return await api(req, env, url, ctx); } catch (e) { console.log('api error', e && e.stack || e); return json({ error: 'Something went wrong. Try again.' }, 500); }
+    try { return await api(req, env, url, ctx); } catch (e) { console.log('api error', e && e.stack || e); const full = /D1.*(limit|exceeded|overloaded)/i.test(String(e)); return json({ error: full ? 'Niche is very busy right now. Please try again later.' : 'Something went wrong. Try again.' }, full ? 503 : 500); }
   }
 };

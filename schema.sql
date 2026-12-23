@@ -13,7 +13,11 @@ CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr 
 CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, user_id TEXT, amount INTEGER, currency TEXT, live INTEGER, t INTEGER);
 CREATE TABLE IF NOT EXISTS gems(id TEXT PRIMARY KEY, raw TEXT NOT NULL, genre TEXT, catchy REAL, party REAL, chill REAL, plays INTEGER, t INTEGER, j TEXT, f INTEGER, sticky REAL);
 -- older DBs (2026-12-09): ALTER TABLE gems ADD COLUMN j TEXT; ALTER TABLE gems ADD COLUMN f INTEGER;
-CREATE INDEX IF NOT EXISTS gems_catchy ON gems(genre, catchy);
+DROP INDEX IF EXISTS gems_catchy;
+CREATE INDEX IF NOT EXISTS gems_rank ON gems(genre, COALESCE(sticky, catchy)); -- one genre, best first
+CREATE INDEX IF NOT EXISTS gems_top ON gems(COALESCE(sticky, catchy)); -- all genres, best first: reads only the rows shown
+CREATE INDEX IF NOT EXISTS gems_top_party ON gems(party);
+CREATE INDEX IF NOT EXISTS gems_top_chill ON gems(chill);
 CREATE INDEX IF NOT EXISTS gems_party ON gems(genre, party);
 CREATE INDEX IF NOT EXISTS gems_chill ON gems(genre, chill);
 -- owner-only OrbBeat row: YouTube videos seen in the channel's RSS feed
@@ -22,6 +26,7 @@ CREATE TABLE IF NOT EXISTS orb(vid TEXT PRIMARY KEY, t TEXT, pub INTEGER, ok INT
 CREATE TABLE IF NOT EXISTS yt(id TEXT PRIMARY KEY, ch TEXT, genre TEXT, j TEXT, meta REAL, sticky REAL, views INTEGER, subs INTEGER, t INTEGER);
 CREATE INDEX IF NOT EXISTS yt_genre ON yt(genre, sticky);
 CREATE INDEX IF NOT EXISTS yt_ch ON yt(ch);
+CREATE INDEX IF NOT EXISTS yt_top ON yt(sticky);
 CREATE TABLE IF NOT EXISTS ytch(id TEXT PRIMARY KEY, genre TEXT, subs INTEGER, seen INTEGER); -- channels to keep pulling new uploads from
 -- what Niche listeners do with each song (feeds the stickiness score in sticky.js)
 CREATE TABLE IF NOT EXISTS ev(id TEXT PRIMARY KEY, starts INTEGER DEFAULT 0, full INTEGER DEFAULT 0, skips INTEGER DEFAULT 0, reps INTEGER DEFAULT 0, saves INTEGER DEFAULT 0);

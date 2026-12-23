@@ -12,7 +12,7 @@ const list = (url, k, ok, n) => (url.searchParams.get(k) || '').split(',').map(x
 export async function kept(env, k, ttl, fn) {
   const now = Date.now(), row = await env.DB.prepare('SELECT j, t FROM imp WHERE k=?').bind('pool|' + k).first().catch(() => null);
   if (row && row.j && now - row.t < ttl) return JSON.parse(row.j);
-  const v = await fn();
+  let v; try { v = await fn(); } catch (e) { if (row && row.j) return JSON.parse(row.j); throw e; } // old answer beats no answer
   if (Object.keys(v).length) await env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)').bind('pool|' + k, JSON.stringify(v), now).run().catch(() => {});
   return v;
 }
@@ -46,12 +46,19 @@ export async function hitList(env, url) {
   const out = weave(l, 80);
   return out.length >= 12 ? out : weave([out, shuffled(await kept(env, 'hits', HOUR, () => pull(env, '1=1', [], 120, 1))).slice(0, 60)], 80); // nothing known yet: the biggest songs of all
 }
-export async function hitArtists(env) {
+export async function hitArtists(env, fresh = false) {
+  if (!fresh) return kept(env, 'hit-artists', 6 * HOUR, () => hitArtists(env, true));
   return (await env.DB.prepare('SELECT an, name, genre g, sc, ch, img, subs FROM hitch ORDER BY subs DESC LIMIT 800').all()).results;
 }
+// every search used to scan all hits (3k+ rows); now a small "id, words" list stays in memory and only the matches are read
+let INDEX = { t: 0, l: [] };
 export async function hitSearch(env, q, limit = 12) {
   const w = plain(q).split(' ').filter(Boolean).slice(0, 6); if (!w.length || w.join('').length < 2) return [];
-  return parse(await env.DB.prepare(`SELECT j FROM hits WHERE ${w.map(() => 'q LIKE ?').join(' AND ')} ORDER BY score DESC LIMIT ${limit}`).bind(...w.map(x => `%${x}%`)).all());
+  if (Date.now() - INDEX.t > HOUR || !INDEX.l.length) INDEX = { t: Date.now(), l: await kept(env, 'hit-index', 6 * HOUR, async () => (await env.DB.prepare('SELECT id, q FROM hits ORDER BY score DESC').all()).results.map(r => [r.id, r.q])) };
+  const ids = []; for (const [id, text] of INDEX.l) if (w.every(x => text.includes(x)) && ids.push(id) >= limit) break;
+  if (!ids.length) return [];
+  const got = new Map(parse(await env.DB.prepare(`SELECT j FROM hits WHERE id IN (${marks(ids)})`).bind(...ids).all()).map(t => [t.yt, t]));
+  return ids.map(id => got.get(id)).filter(Boolean);
 }
 export const hitTrack = async (env, vid) => parse(await env.DB.prepare('SELECT j FROM hits WHERE id=?').bind(vid).all())[0] || null;
 export const hitsOf = async (env, ch) => parse(await env.DB.prepare('SELECT j FROM hits WHERE ch=? ORDER BY score DESC LIMIT 50').bind(ch).all());

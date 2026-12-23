@@ -61,7 +61,7 @@ const rows = vids.filter(x => subs[x.v.snippet.channelId] != null && subs[x.v.sn
 // 5) send to the Worker in chunks of 50
 let total = 0, loaded = 0;
 for (let i = 0; i < rows.length; i += 50) {
-  const r = await fetch(BASE + '/api/gems/yt', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gems-key': GEMS, 'x-niche': '1' }, body: JSON.stringify({ rows: rows.slice(i, i + 50) }) });
+  const r = await fetch(BASE + '/api/gems/yt', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gems-key': GEMS, 'x-niche': '1' }, body: JSON.stringify({ rows: rows.slice(i, i + 50), last: i + 50 >= rows.length }) });
   if (!r.ok) { console.error('load', r.status, (await r.text()).slice(0, 200)); process.exitCode = 1; continue; }
   const j = await r.json(); loaded += j.loaded || 0; total = j.total || total;
 }

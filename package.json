@@ -7,6 +7,7 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/",
     "db:local": "wrangler d1 execute niche-colisten --local -c wrangler.niche.jsonc --file schema.sql",
     "db:remote": "wrangler d1 execute niche-colisten --remote -c wrangler.niche.jsonc --file schema.sql",
+    "seed:local": "node scripts/seedlocal.mjs && wrangler d1 execute niche-colisten --local -c wrangler.niche.jsonc --file .seed.sql",
     "dev": "wrangler dev -c wrangler.niche.jsonc --port 8787",
     "e2e": "playwright test",
     "deploy:preview": "wrangler deploy -c wrangler.niche.jsonc"
