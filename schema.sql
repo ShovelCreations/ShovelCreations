@@ -27,3 +27,10 @@ CREATE TABLE IF NOT EXISTS ytch(id TEXT PRIMARY KEY, genre TEXT, subs INTEGER, s
 CREATE TABLE IF NOT EXISTS ev(id TEXT PRIMARY KEY, starts INTEGER DEFAULT 0, full INTEGER DEFAULT 0, skips INTEGER DEFAULT 0, reps INTEGER DEFAULT 0, saves INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS evu(uid TEXT, id TEXT, k TEXT, PRIMARY KEY(uid, id, k)) WITHOUT ROWID;
 -- older DBs (2026-12-10): ALTER TABLE gems ADD COLUMN sticky REAL;
+-- known hits for new listeners (scripts/yt/hits.mjs, daily): an = artist name key, sc = scene, q = lowercase "artist title" for search
+CREATE TABLE IF NOT EXISTS hits(id TEXT PRIMARY KEY, ch TEXT, an TEXT, sc TEXT, genre TEXT, j TEXT, score REAL, q TEXT, t INTEGER);
+CREATE INDEX IF NOT EXISTS hits_genre ON hits(genre, score);
+CREATE INDEX IF NOT EXISTS hits_sc ON hits(sc, score);
+CREATE INDEX IF NOT EXISTS hits_an ON hits(an, score);
+CREATE INDEX IF NOT EXISTS hits_ch ON hits(ch, score);
+CREATE TABLE IF NOT EXISTS hitch(an TEXT PRIMARY KEY, name TEXT, genre TEXT, sc TEXT, ch TEXT, img TEXT, subs INTEGER, t INTEGER); -- artists in the "pick artists" screen

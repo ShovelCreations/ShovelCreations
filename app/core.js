@@ -21,7 +21,7 @@ export function toggleLike(d, track) {
 export const isFollowing = (d, aid) => (d.follows || []).some(x => x.id === String(aid));
 export function toggleFollow(d, ar) {
   const id = String(ar.id), fs = d.follows || [], i = fs.findIndex(x => x.id === id);
-  if (i >= 0) { fs.splice(i, 1); d.follows = fs; d.unfollowed = { ...(d.unfollowed || {}), [id]: Date.now() }; return false; }
+  if (i >= 0) { const at = fs.splice(i, 1)[0].at || 0; d.follows = fs; d.unfollowed = { ...(d.unfollowed || {}), [id]: Math.max(Date.now(), at + 1) }; return false; } // always later than the follow
   d.follows = [{ id, a: String(ar.a || '').slice(0, 120), art: ar.art || '', at: Date.now() }, ...fs].slice(0, LIMITS.follows);
   if (d.unfollowed) delete d.unfollowed[id];
   return true;
@@ -60,6 +60,7 @@ export function taste(d) {
   for (const p of Object.values(d.plays || {})) add(p, 1.5 * Math.min(3, p.n));
   (d.recent || []).forEach((t, i) => { if (!sk[t.id]) add(t, 0.5 * (1 - i / 100)); }); // a skipped song is not a play
   for (const s of Object.values(sk)) add(s, -2 * s.n);
+  for (const s of d.seeds || []) add(s, s.x || 2); // artists they picked at sign up, or that their YouTube showed
   for (const g of d.genres || []) w.g[g] = (w.g[g] || 0) + 1;
   for (const x of d.follows || []) w.a[x.id] = (w.a[x.id] || 0) + 4; // following = a strong "more of this artist"
   return w;
@@ -71,7 +72,7 @@ const topKeys = (o, n) => Object.entries(o).filter(x => x[1] > 0).sort((x, y) =>
 // what to ask the server for: genres within reach of the best one (falls back to onboarding picks), top moods, favourite artists
 export function recsQuery(d) {
   const w = taste(d), g = topKeys(w.g, 4), best = w.g[g[0]] || 0;
-  return { g: g.length ? g.filter(x => w.g[x] >= best * 0.3) : (d.genres || []).slice(0, 4), m: topKeys(w.m, 2), a: topKeys(w.a, 3) };
+  return { g: g.length ? g.filter(x => w.g[x] >= best * 0.3) : (d.genres || []).slice(0, 4), m: topKeys(w.m, 2), a: topKeys(w.a, 12).filter(x => !/^yc/.test(x)).slice(0, 3) };
 }
 export const recsUrl = (q, r) => `/api/m/recs?g=${encodeURIComponent(q.g.join(','))}&m=${(q.m || []).join(',')}&a=${q.a.join(',')}&r=${r}`;
 // artists the listener has met in any way
@@ -81,8 +82,8 @@ export const knownArtists = d => new Set([...(d.likes || []), ...(d.recent || []
 export function rankRecs(tracks, d, max = 40, opts = {}) {
   const w = taste(d), liked = new Set((d.likes || []).map(t => t.id)), sk = d.skips || {}, per = {}, out = [];
   const heard = new Set(opts.fresh ? [...(d.recent || []).map(t => t.id), ...Object.keys(d.plays || {}), ...Object.keys(sk)] : []), rnd = opts.rnd || Math.random, j = opts.jitter || 0;
-  const known = knownArtists(d), ex = opts.explore || 0;
-  const list = tracks.filter(t => !liked.has(t.id) && !((sk[t.id] || {}).n >= 2)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 - (heard.has(t.id) ? 3 : 0) + (j ? rnd() * j : 0) }));
+  const known = knownArtists(d), ex = opts.explore || 0, drop = opts.drop || 0.001; // drop = how much the server's own order counts
+  const list = tracks.filter(t => !liked.has(t.id) && !((sk[t.id] || {}).n >= 2)).map((t, i) => ({ t, s: scoreTrack(w, t) - i * drop - (heard.has(t.id) ? 3 : 0) + (j ? rnd() * j : 0) }));
   list.sort((x, y) => y.s - x.s);
   // discovery slots: a share `ex` of the list goes to the best songs by artists the listener never met (when there are any)
   const fresh = list.filter(x => !known.has(x.t.aid)), old = list.filter(x => known.has(x.t.aid));
@@ -223,3 +224,64 @@ export function tossTaste(answers, n = 3) {
 }
 // apply the answers: love = like, pass = a skip (teaches what to avoid)
 export function applyTaste(d, answers) { for (const a of answers.slice().reverse()) a.love ? isLiked(d, a.t.id) || toggleLike(d, a.t) : noteSkip(d, a.t, 0); return d; }
+
+// ---------- known hits + YouTube taste ----------
+// one key per artist, whatever the channel is called: "Drake - Topic", "DrakeVEVO" and "Drake" all give "drake"
+export const nameKey = s => String(s || '').replace(/\s+-\s+Topic$/i, '').replace(/VEVO$/i, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\$/g, 's').toLowerCase().replace(/\s+official(\s+(channel|artist channel))?$/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+const NOISE = /\s*[([][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|hd|hq|4k|remaster(ed)?|explicit|clip|mv|m\/v)\b[^)\]]*[)\]]/gi;
+// "Drake - God's Plan (Official Music Video)" from channel "DrakeVEVO" -> { t: "God's Plan", a: 'Drake' }
+export function cleanSong(title, channel) {
+  const ch = String(channel || '').replace(/\s+-\s+Topic$/i, '').replace(/VEVO$/i, '').trim();
+  const s = String(title || '').replace(NOISE, '').replace(/\s*[|]\s*official.*$/i, '').replace(/\s+(official\s+)?(music\s+|lyrics?\s+)?(video|audio|visuali[sz]er)\s*$/i, '').replace(/\s+/g, ' ').trim();
+  const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(s), strip = x => x.replace(/^["“'‘]+(.*?)["”'’]+$/, '$1').trim();
+  if (m && !/ - Topic$/i.test(channel || '')) return { t: strip(m[2]), a: m[1].trim() };
+  return { t: strip(s), a: ch };
+}
+// YouTube's topic links (".../wiki/Hip_hop_music") -> our genre names
+const TOPICS = [[/hip_hop/i, 'Hip-Hop/Rap'], [/rhythm_and_blues|soul_music/i, 'R&B/Soul'], [/electronic/i, 'Electronic'], [/independent|alternative/i, 'Alternative'], [/rock|metal/i, 'Rock'], [/latin|reggaeton/i, 'Latin'], [/country|folk/i, 'Folk'], [/jazz/i, 'Jazz'], [/pop_music/i, 'Pop']];
+export const topicGenre = urls => { const l = (urls || []).join(' '), x = TOPICS.find(p => p[0].test(l)); return x ? x[1] : ''; };
+// taste read from a Google account: likes = videos.list items, songs = playlist items on artist channels, subs = channel names, artists = /api/m/hit-artists
+export function ytTaste({ likes = [], songs = [], subs = [] }, artists = []) {
+  const known = new Map(artists.map(a => [a.an, a])), n = new Map(), tracks = [], ids = new Set();
+  const hit = (an, a, g, x) => { if (!an) return; const o = n.get(an) || { an, a, g, x: 0 }; o.x += x; if (!o.g) o.g = g; n.set(an, o); };
+  const song = (vid, title, ch, g, d) => {
+    if (!vid || ids.has(vid)) return; const c = cleanSong(title, ch); let k = known.get(nameKey(c.a)) || known.get(nameKey(ch));
+    const an = k ? k.an : nameKey(c.a) || nameKey(ch); ids.add(vid); hit(an, k ? k.name : c.a, k ? k.g : g, 1);
+    tracks.push({ id: 'yt' + vid, yt: vid, t: c.t, a: k ? k.name : c.a, aid: k ? 'yc' + k.ch : '', art: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`, d: d || 0, g: k ? k.g : g, m: '', tags: k && k.sc ? [k.sc] : [] });
+  };
+  for (const v of likes) { const s = v.snippet || {}; if (s.categoryId !== '10' || (v.status && v.status.embeddable === false)) continue; song(v.id, s.title, s.channelTitle, topicGenre((v.topicDetails || {}).topicCategories)); }
+  for (const s of songs) if (known.has(nameKey(s.ch)) || / - Topic$|VEVO$/.test(s.ch || '')) song(s.vid, s.title, s.ch, '');
+  for (const s of subs) { const k = known.get(nameKey(s)); if (k) hit(k.an, k.name, k.g, 1.5); }
+  const seeds = [...n.values()].sort((x, y) => y.x - x.x).slice(0, 40).map(o => seedOf(known.get(o.an) || { an: o.an, name: o.a, g: o.g }, Math.min(3, o.x)));
+  return { seeds, tracks: tracks.slice(0, LIMITS.perList), genres: Object.entries(seeds.reduce((m, s) => (s.g && (m[s.g] = (m[s.g] || 0) + s.x), m), {})).sort((x, y) => y[1] - x[1]).slice(0, 4).map(x => x[0]) };
+}
+// an artist the listener told us about (picked at sign up, or found in their YouTube); x = how sure we are
+export const seedOf = (a, x = 2) => ({ an: a.an, a: a.name, aid: a.ch ? 'yc' + a.ch : '', g: a.g || '', tags: a.sc ? [a.sc] : [], x });
+export const addSeeds = (d, seeds) => { const m = new Map([...(d.seeds || []), ...seeds].map(s => [s.an, s])); d.seeds = [...m.values()].slice(-60); };
+// ask the server for hits by: favourite artists (names + channels), scenes and genres
+export function hitsUrl(d, r) {
+  const w = taste(d), enc = l => l.filter(x => !x.includes(',')).map(encodeURIComponent).join(',');
+  const n = (d.seeds || []).slice().sort((x, y) => y.x - x.x).slice(0, 12).map(s => s.an), c = topKeys(w.a, 12).filter(x => /^yc/.test(x)).slice(0, 6).map(x => x.slice(2));
+  const sc = {}, yt = t => t.yt && (t.tags || []).slice(0, 1).forEach(k => { sc[k] = (sc[k] || 0) + 1; }); // styles come from known artists and songs only
+  for (const s of d.seeds || []) for (const k of s.tags || []) sc[k] = (sc[k] || 0) + (s.x || 2);
+  (d.likes || []).forEach(yt); (d.recent || []).slice(0, 30).forEach(yt);
+  return `/api/m/hits?g=${enc(recsQuery(d).g)}&n=${enc(n)}&c=${c.join(',')}&sc=${enc(topKeys(sc, 5))}&r=${r}`;
+}
+// how much of the mix is known songs: starts at 3 in 4, then follows what this listener plays, likes and skips
+export function hitShare(d) {
+  let y = 6, n = 8; const add = (t, x) => { n += x; if (t.yt || /^yt/.test(t.id || '')) y += x; };
+  for (const t of d.likes || []) add(t, 1);
+  for (const [id, p] of Object.entries(d.plays || {})) add({ id }, Math.min(3, p.n) / 2);
+  for (const [id, s] of Object.entries(d.skips || {})) { n += s.n / 2; if (!/^yt/.test(id)) y += s.n / 2; }
+  return Math.max(0.2, Math.min(0.85, y / n));
+}
+// "Made for you": known songs and small-artist finds woven together; a hit opens the mix while hits are the bigger half
+export function blendMix(hits, finds, share, max = 40) {
+  const h = hits.slice(), f = finds.slice(), out = [], seen = new Set(); let nh = 0;
+  while (out.length < max && (h.length || f.length)) {
+    const want = share >= 0.5 ? Math.ceil((out.length + 1) * share) : Math.floor((out.length + 1) * share);
+    const src = h.length && (nh < want || !f.length) ? h : f.length ? f : h, t = src.shift();
+    if (seen.has(t.id)) continue; seen.add(t.id); out.push(t); if (src === h) nh++;
+  }
+  return spread(out);
+}

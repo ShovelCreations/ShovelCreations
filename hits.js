@@ -1,0 +1,58 @@
+// Known hits for new listeners: famous songs (metadata from scripts/yt/hits.mjs), played only through the official YouTube embed.
+import { mixRadio } from './music.js';
+export const HIT_CH = /^UC[A-Za-z0-9_-]{22}$/;
+const VID = /^[A-Za-z0-9_-]{11}$/, KEY = /^[\p{L}\p{N}]{1,60}$/u;
+export const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const parse = rs => rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(Boolean);
+const marks = l => l.map(() => '?').join(',');
+const list = (url, k, ok, n) => (url.searchParams.get(k) || '').split(',').map(x => x.trim()).filter(x => ok(x)).slice(0, n);
+
+// best songs where `w` holds: up to `per` per artist, shuffled a little so each visit differs
+async function pull(env, w, args, limit, per = 3) {
+  const sql = `SELECT j FROM (SELECT j, s, ROW_NUMBER() OVER (PARTITION BY an ORDER BY s DESC) k FROM (SELECT j, an, score + abs(random() % 14) s FROM hits WHERE ${w})) WHERE k <= ${per} ORDER BY s DESC LIMIT ${limit}`;
+  return parse(await env.DB.prepare(sql).bind(...args).all());
+}
+const byArtist = (env, n, c, limit = 40) => n.length || c.length ? pull(env, [n.length && `an IN (${marks(n)})`, c.length && `ch IN (${marks(c)})`].filter(Boolean).join(' OR '), [...n, ...c], limit) : [];
+const byScene = (env, sc, limit = 30) => sc.length ? pull(env, `sc IN (${marks(sc)})`, sc, limit, 2) : [];
+const byGenre = (env, g, limit = 40) => g.length ? pull(env, `genre IN (${marks(g)})`, g, limit, 2) : [];
+// take turns: a favourite artist, then someone from the same scene, then the genre
+function weave(lists, max) {
+  const out = [], seen = new Set();
+  for (let i = 0; out.length < max && lists.some(l => l.length > i); i++) for (const l of lists) if (l[i] && !seen.has(l[i].id)) { seen.add(l[i].id); out.push(l[i]); }
+  return out.slice(0, max);
+}
+export async function hitList(env, url) {
+  const n = list(url, 'n', x => KEY.test(x), 12), c = list(url, 'c', x => HIT_CH.test(x), 6), text = x => x.length <= 30 && /^[\w &/-]+$/.test(x);
+  const l = await Promise.all([byArtist(env, n, c), byScene(env, list(url, 'sc', text, 5)), byGenre(env, list(url, 'g', text, 4))]);
+  const out = weave(l, 80);
+  return out.length >= 12 ? out : weave([out, await pull(env, '1=1', [], 60, 1)], 80); // nothing known yet: the biggest songs of all
+}
+export async function hitArtists(env) {
+  return (await env.DB.prepare('SELECT an, name, genre g, sc, ch, img, subs FROM hitch ORDER BY subs DESC LIMIT 500').all()).results;
+}
+export async function hitSearch(env, q, limit = 12) {
+  const w = plain(q).split(' ').filter(Boolean).slice(0, 6); if (!w.length || w.join('').length < 2) return [];
+  return parse(await env.DB.prepare(`SELECT j FROM hits WHERE ${w.map(() => 'q LIKE ?').join(' AND ')} ORDER BY score DESC LIMIT ${limit}`).bind(...w.map(x => `%${x}%`)).all());
+}
+export const hitTrack = async (env, vid) => parse(await env.DB.prepare('SELECT j FROM hits WHERE id=?').bind(vid).all())[0] || null;
+export const hitsOf = async (env, ch) => parse(await env.DB.prepare('SELECT j FROM hits WHERE ch=? ORDER BY score DESC LIMIT 50').bind(ch).all());
+// "more like this" for a famous song: same artist, same scene, same genre, plus a few small-artist songs
+export async function hitRadio(env, seed, small = []) {
+  const [a, s, g] = await Promise.all([seed.aid ? byArtist(env, [], [seed.aid.slice(2)], 8) : [], byScene(env, seed.tags.slice(0, 1), 30), byGenre(env, seed.g ? [seed.g] : [], 20)]);
+  const mix = mixRadio(seed, [a, s, g], 32), rest = mix.slice(1);
+  small.slice(0, 8).forEach((t, i) => rest.splice(4 + i * 4, 0, t)); // one find after every few known songs
+  return { tracks: [seed, ...rest] };
+}
+// daily job -> D1
+export async function loadHits(env, body, DAY) {
+  const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0)), arr = x => (Array.isArray(x) ? x : []).slice(0, 50);
+  const rows = arr(body.rows).filter(r => r && VID.test(r.vid) && HIT_CH.test(r.ch) && r.t && KEY.test(r.an)), arts = arr(body.artists).filter(a => a && KEY.test(a.an) && HIT_CH.test(a.ch) && a.name);
+  const st = env.DB.prepare('INSERT OR REPLACE INTO hits(id, ch, an, sc, genre, j, score, q, t) VALUES(?,?,?,?,?,?,?,?,?)'), sa = env.DB.prepare('INSERT OR REPLACE INTO hitch(an, name, genre, sc, ch, img, subs, t) VALUES(?,?,?,?,?,?,?,?)');
+  const ops = rows.map(r => {
+    const j = { id: 'yt' + r.vid, yt: r.vid, t: s(r.t, 200), a: s(r.a, 120) || 'Unknown', aid: 'yc' + r.ch, art: `https://i.ytimg.com/vi/${r.vid}/hqdefault.jpg`, d: num(r.d), g: s(r.g, 40), m: '', tags: r.sc ? [s(r.sc, 30)] : [], p: num(r.views), f: 0, hit: 1 };
+    return st.bind(r.vid, r.ch, r.an, s(r.sc, 30), j.g, JSON.stringify(j), Number(r.score) || 0, plain(`${j.a} ${j.t}`).slice(0, 300), now);
+  }).concat(arts.map(a => sa.bind(a.an, s(a.name, 80), s(a.g, 40), s(a.sc, 30), a.ch, /^https:\/\//.test(a.img) ? s(a.img, 300) : '', num(a.subs), now)));
+  if (ops.length) await env.DB.batch(ops);
+  await env.DB.batch(['hits', 'hitch'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE t < ?`).bind(now - 30 * DAY))); // YouTube data must be refreshed or dropped within 30 days
+  return { loaded: rows.length, artists: arts.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM hits').first()).n };
+}

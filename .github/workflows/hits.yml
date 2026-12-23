@@ -1,0 +1,19 @@
+# Daily: refresh the known hits new listeners hear first (metadata only, played via the official YouTube embed).
+name: Refresh hits
+on:
+  schedule: [{ cron: '23 9 * * *' }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: hits, cancel-in-progress: false }
+jobs:
+  hits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/yt/hits.mjs
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GEMS_KEY: ${{ secrets.GEMS_KEY }}

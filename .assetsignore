@@ -13,6 +13,9 @@ tests
 config.example.js
 wrangler.niche.jsonc
 worker.js
+hits.js
+music.js
+sticky.js
 schema.sql
 node_modules
 .build

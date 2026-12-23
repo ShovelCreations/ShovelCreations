@@ -1,5 +1,5 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
-import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch } from './core.js';
+import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
 import { YtAudio } from './yt.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
@@ -98,7 +98,8 @@ async function boot() {
   }
   const cfg = api('/api/config').catch(() => null), me = /id_token=/.test(location.hash) ? null : api('/api/me').catch(e => e); // both at once
   S.cfg = (await cfg) || S.cfg;
-  const show = () => { $('#boot').hidden = true; window.addEventListener('hashchange', route); route(); };
+  const ytBack = finishYt();
+  const show = () => { $('#boot').hidden = true; window.addEventListener('hashchange', route); if (ytBack && S.user) onboard('yt', ytBack); else route(); };
   if (me && loadLocal()) { // signed in on this device before: show the saved library now, confirm the account in the background
     show();
     const t0 = S.data.t || 0, ver = S.ver;
@@ -106,7 +107,7 @@ async function boot() {
       if (got instanceof Error && got.status !== 401) return; // offline or server hiccup: keep the saved copy
       await loadMe(Promise.resolve(got));
       if (!S.user) return signedOut();
-      if ((S.data.t || 0) !== t0 || S.ver !== ver) route(); // changed on another device
+      if (((S.data.t || 0) !== t0 || S.ver !== ver) && !ytBack) route(); // changed on another device
     });
     return;
   }
@@ -227,6 +228,33 @@ async function finishGoogle() {
   try { const r = await api('/api/auth/google', { method: 'POST', body: { idToken: q.get('id_token'), nonce: saved.nonce } }); S.user = r.user; localStorage.setItem('niche:lastuser', JSON.stringify(r.user)); if (r.fresh) location.hash = '#/welcome'; }
   catch (e) { toast(e.message); }
 }
+// YouTube taste: a second, optional Google question ("see your YouTube likes"). The browser reads it once; the pass is never saved or sent to our server.
+function startYt() {
+  const state = newId() + newId();
+  sessionStorage.setItem('niche:yt', state);
+  const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  Object.entries({ client_id: S.cfg.google, redirect_uri: location.origin + '/app/', response_type: 'token', scope: 'https://www.googleapis.com/auth/youtube.readonly', state, login_hint: S.user.email || '' }).forEach(([k, v]) => u.searchParams.set(k, v));
+  location.href = u;
+}
+function finishYt() { // back from Google: { token } or { error }; null when this open has nothing to do with it
+  const want = sessionStorage.getItem('niche:yt'), q = new URLSearchParams(location.hash.slice(1)); if (!want || !(q.has('access_token') || q.has('error'))) return null;
+  sessionStorage.removeItem('niche:yt'); history.replaceState(null, '', '/app/');
+  if (q.get('state') !== want) return { error: 'state' };
+  return q.has('access_token') ? { token: q.get('access_token') } : { error: q.get('error') };
+}
+async function readYt(token) {
+  const get = async (path, q) => { const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ maxResults: '50', ...q })}`, { headers: { authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('YouTube ' + r.status); return r.json(); };
+  const all = async (path, q, pages) => { const out = []; let tok = ''; for (let i = 0; i < pages; i++) { const r = await get(path, { ...q, ...(tok ? { pageToken: tok } : {}) }); out.push(...(r.items || [])); if (!(tok = r.nextPageToken)) break; } return out; };
+  let fails = 0; const soft = p => p.catch(() => { fails++; return []; });
+  const items = id => all('playlistItems', { part: 'snippet', playlistId: id }, 2).then(l => l.map(x => ({ vid: ((x.snippet || {}).resourceId || {}).videoId, t: (x.snippet || {}).title, ch: (x.snippet || {}).videoOwnerChannelTitle || '' })));
+  const [likes, subs, pls, music, known] = await Promise.all([
+    soft(all('videos', { part: 'snippet,status,topicDetails', myRating: 'like' }, 4)), soft(all('subscriptions', { part: 'snippet', mine: 'true' }, 4)), soft(all('playlists', { part: 'snippet', mine: 'true' }, 1)),
+    items('LM').catch(() => []), // "Liked music" from YouTube Music, when Google shares it
+    api('/api/m/hit-artists').then(j => j.artists || []).catch(() => [])]);
+  if (fails === 3) throw new Error('YouTube did not answer.');
+  const lists = await Promise.all(pls.slice(0, 6).map(p => soft(items(p.id))));
+  return ytTaste({ likes, songs: [...music, ...lists.flat()], subs: subs.map(s => (s.snippet || {}).title) }, known);
+}
 async function doVerify(tok) {
   try { await api('/api/auth/verify', { method: 'POST', body: { token: tok } }); if (S.user) S.user.verified = true; toast('Email confirmed. Thanks!'); }
   catch (e) { toast(e.message, 4000); }
@@ -240,12 +268,57 @@ function onboard(step = 'start', ctx = {}) {
   const finish = async (extra = {}) => { Object.assign(S.data, extra, { onboarded: true }); save(); await sync(); location.hash = '#/home'; };
   if (step === 'start') {
     el.innerHTML = `<div class="ob-wrap"><div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
-      <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Bring a playlist you already love, or tell us what you're into.</p>
-      <div class="ob-choices"><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">${S.cfg.imports.spotify || S.cfg.imports.youtube ? 'From ' + [S.cfg.imports.spotify && 'Spotify', S.cfg.imports.youtube && 'YouTube'].filter(Boolean).join(', ') + ', or a list of songs.' : 'Paste a list of songs you love.'}</span></button>
+      <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Show us what you love. Your mix starts with songs you know, then we dig up new ones.</p>
+      <div class="ob-choices">${S.cfg.google ? `<button class="ob-choice" id="ob-yt">${I('play')}<b>Use my YouTube</b><span class="muted">We read your liked songs and channels once, to learn your taste.</span></button>` : ''}
+      <button class="ob-choice" id="ob-artists">${I('heart')}<b>Pick artists you love</b><span class="muted">Tap a few faces. Takes 10 seconds.</span></button><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">${S.cfg.imports.spotify || S.cfg.imports.youtube ? 'From ' + [S.cfg.imports.spotify && 'Spotify', S.cfg.imports.youtube && 'YouTube'].filter(Boolean).join(', ') + ', or a list of songs.' : 'Paste a list of songs you love.'}</span></button>
       <button class="ob-choice" id="ob-genres">${I('spark')}<b>Take the taste test</b><span class="muted">Pick a few styles, then dig it or toss it on 10 short clips.</span></button></div>
       <p><button class="link" id="ob-skip">Skip for now</button></p></div>`;
     $('#ob-import').onclick = () => onboard('import'); $('#ob-genres').onclick = () => onboard('genres');
-    $('#ob-skip').onclick = () => finish();
+    $('#ob-skip').onclick = () => finish(); $('#ob-artists').onclick = () => onboard('artists');
+    if ($('#ob-yt')) $('#ob-yt').onclick = startYt;
+    api('/api/m/hit-artists').catch(() => {}); // warm the artist faces
+  } else if (step === 'yt') { // back from Google with a one-time pass
+    const nope = msg => { el.innerHTML = `<div class="ob-wrap"><h1>${esc(msg)}</h1><p class="muted">No problem. Pick a few artists and we'll take it from there.</p><p><button class="btn" id="yt-pick">Pick artists</button></p><p><button class="link" id="ob-skip">Skip for now</button></p></div>`; $('#yt-pick').onclick = () => onboard('artists'); $('#ob-skip').onclick = () => finish(); };
+    if (!ctx.token) return nope("We couldn't open your YouTube.");
+    el.innerHTML = '<div class="ob-wrap"><h1>Reading your YouTube...</h1><div class="spin"></div></div>';
+    readYt(ctx.token).then(r => {
+      if (!r.seeds.length) return nope("We didn't find music on your YouTube.");
+      const names = r.seeds.slice(0, 6).map(s => s.a);
+      el.innerHTML = `<div class="ob-wrap"><h1>Nice taste.</h1><p class="muted" id="yt-sum">We found ${r.seeds.length} artists and ${songs(r.tracks.length)} you like.</p><div class="genres">${names.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>
+        <p><button class="btn" id="yt-go">${I('play')}Start my mix</button></p></div>`; paint(el);
+      $('#yt-go').onclick = () => {
+        addSeeds(S.data, r.seeds); const now = Date.now(), old = S.data.playlists.find(p => p.src === 'yt');
+        if (r.tracks.length) { if (old) Object.assign(old, { tracks: r.tracks.map(slim), t: now }); else S.data.playlists.push({ id: newId(), src: 'yt', name: 'From your YouTube', desc: 'Songs you liked on YouTube', tracks: r.tracks.map(slim), created: now, t: now }); }
+        finish(r.genres.length ? { genres: r.genres } : {});
+      };
+    }).catch(() => nope("We couldn't read your YouTube."));
+  } else if (step === 'artists') { // tap faces; each tap brings up similar artists right after it
+    const picked = new Map((S.data.seeds || []).map(s => [s.an, s]));
+    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Who do you love?</h1><p class="muted">Pick 3 or more.</p>
+      <label class="field"><input id="ar-q" type="search" placeholder="Find an artist" aria-label="Find an artist" autocomplete="off"></label><div class="pick-grid faces" id="ar-grid"><div class="spin"></div></div></div>
+      <div class="ob-bar"><button class="btn" id="ar-next" disabled>Next</button></div>`;
+    $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => onboard();
+    const upd = () => { $('#ar-next').disabled = !picked.size; $('#ar-next').textContent = picked.size ? `Start my mix (${picked.size})` : 'Next'; };
+    api('/api/m/hit-artists').then(j => {
+      const by = {}, all = []; for (const a of j.artists || []) (by[a.sc] = by[a.sc] || []).push(a);
+      if (!Object.keys(by).length) throw new Error('No artists yet. Try the taste test.');
+      const scenes = Object.values(by); for (let i = 0; scenes.some(l => l[i]); i++) all.push(...scenes.filter(l => l[i]).map(l => l[i])); // every style shows up near the top
+      let order = all.slice(), q = '';
+      const draw = () => {
+        const l = (q ? all.filter(a => a.an.includes(q)) : order).slice(0, 60), grid = $('#ar-grid'); if (!grid) return;
+        grid.innerHTML = l.map(a => `<button class="pick" data-an="${esc(a.an)}" aria-pressed="${picked.has(a.an)}"><img src="${esc(a.img || '/app/icon-512.png')}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="tick">${I('check')}</span><b>${esc(a.name)}</b></button>`).join('') || '<p class="empty">Not in our list yet. Try another name.</p>';
+        $$('.pick', grid).forEach(b => b.onclick = () => {
+          const a = all.find(x => x.an === b.dataset.an), on = !picked.has(a.an); b.setAttribute('aria-pressed', on);
+          if (on) picked.set(a.an, seedOf(a, 3)); else picked.delete(a.an);
+          if (on) { const at = order.indexOf(a), seen = new Set(order.slice(0, Math.max(at + 1, 12)).map(x => x.an)), like = by[a.sc].filter(x => !seen.has(x.an) && !picked.has(x.an)).slice(0, 4);
+            if (like.length) { order = order.filter(x => !like.includes(x)); order.splice(order.indexOf(a) + 1, 0, ...like); } if (q) { q = ''; $('#ar-q').value = ''; } if (like.length || !b.isConnected) draw(); }
+          upd();
+        });
+        paint(grid);
+      };
+      draw(); upd(); $('#ar-q').oninput = e => { q = nameKey(e.target.value); draw(); };
+      $('#ar-next').onclick = () => { const s = [...picked.values()]; S.data.seeds = s.slice(-60); finish({ genres: topGenres(s, 4) }); };
+    }).catch(e => { const g = $('#ar-grid'); if (g) oops(g, e, () => onboard('artists')); });
   } else if (step === 'genres') {
     const sel = new Set(S.data.genres);
     el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>What do you listen to?</h1><p class="muted">Pick at least one.</p>
@@ -291,7 +364,7 @@ function onboard(step = 'start', ctx = {}) {
     const tab = (k, label) => k === 'text' || im[k] ? `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>` : '';
     const off = k => !im[k] ? `<p class="banner"><span>${k === 'spotify' ? 'Spotify' : 'YouTube'} import isn't switched on yet. Paste your song list instead.</span></p>` : '';
     el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Import a playlist</h1>
-      <p class="muted">We find each song on Niche. Niche plays independent artists, so some big-label songs may be missing.</p>
+      <p class="muted">We find each song on Niche.</p>
       ${im.spotify || im.youtube ? `<div class="genres">${im.spotify ? tab('spotify', 'Spotify') : ''}${im.youtube ? tab('youtube', 'YouTube') : ''}${tab('text', 'Paste a list')}</div>` : ''}
       <form id="f" style="max-width:560px">${kind === 'text' ? `<label class="field"><span>One song per line: Artist - Title</span><textarea name="text" required placeholder="Artist - Song title"></textarea></label>`
         : `${off(kind)}<label class="field"><span>${kind === 'spotify' ? 'Spotify' : 'YouTube'} playlist link</span><input name="url" type="url" required ${im[kind] ? '' : 'disabled'} placeholder="https://"></label>`}
@@ -305,7 +378,11 @@ function onboard(step = 'start', ctx = {}) {
         if (!r.tracks.length) throw new Error(`We couldn't find those ${r.asked} songs on Niche. Try genres instead.`);
         $('#imp-res').innerHTML = `<div class="row" style="margin-top:22px"><h2>Found ${r.tracks.length} of ${r.asked} songs</h2><div class="tracks">${r.tracks.map((t, i) => trRow(t, i, { noMenu: true })).join('')}</div></div>
           <div class="ob-bar"><button class="btn" id="imp-save">Save playlist and continue</button></div>`;
-        $('#imp-save').onclick = () => { const now = Date.now(); S.data.playlists.push({ id: newId(), name: r.name || 'Imported', desc: 'Imported playlist', tracks: r.tracks.map(slim), created: now, t: now }); finish({ genres: topGenres(r.tracks) }); };
+        $('#imp-save').onclick = () => { const now = Date.now(); S.data.playlists.push({ id: newId(), name: r.name || 'Imported', desc: 'Imported playlist', tracks: r.tracks.map(slim), created: now, t: now });
+          api('/api/m/hit-artists').then(j => j.artists || []).catch(() => []).then(known => { // the famous artists in the list teach the mix too
+            const has = new Set(r.tracks.map(t => nameKey(cleanSong(t.t, t.a).a))), s = known.filter(a => has.has(a.an)).map(a => seedOf(a, 2)); addSeeds(S.data, s);
+            const gs = topGenres([...r.tracks, ...s], 4); finish(gs.length ? { genres: gs } : {});
+          }); };
         b.textContent = 'Import again'; b.disabled = false;
       } catch (er) { $('#ferr').textContent = er.message; b.textContent = 'Import'; b.disabled = false; }
     };
@@ -371,13 +448,18 @@ function viewGet(main) {
     try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(data.url); toast('Link copied'); } } catch { /* closed */ }
   };
 }
+const tossCta = `<a class="toss-cta" href="#/toss">${I('toss')}<span><b>Dig or Toss</b><small class="muted">Dig it or toss it, one song at a time</small></span></a>`;
+// a song we can name from the listener's own lists (their YouTube songs are not in our catalog)
+const findTrack = id => [Q.cur(), ...S.data.likes, ...S.data.recent, ...S.data.playlists.flatMap(p => p.tracks)].find(t => t && t.id === id);
+const radioTail = t => t.yt ? `${t.id}?g=${encodeURIComponent(t.g || '')}&c=${encodeURIComponent(/^yc/.test(t.aid) ? t.aid : '')}&sc=${encodeURIComponent((t.tags || [])[0] || '')}` : encodeURIComponent(t.id);
+const radio = id => { const t = findTrack(id); return getTracks('/api/m/radio/' + (t ? radioTail(t) : encodeURIComponent(id))).then(ts => t && ts.length && ts[0].id !== t.id ? [t, ...ts] : ts); };
 function viewHome(main) {
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const q = recsQuery(S.data); if (!q.g.length) q.g = topGenres([...S.data.likes, ...S.data.recent]);
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}${getBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-more"></div><div id="h-hits"></div>${tossCta}<div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   const gx = $('#get-x', main); if (gx) gx.onclick = () => { localStorage.setItem('niche:getx', '1'); gx.parentElement.remove(); };
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
@@ -385,23 +467,32 @@ function viewHome(main) {
   if (S.data.playlists.length) put('h-pl', `<section class="row"><h2>Your playlists<a href="#/library">Show all</a></h2><div class="cards">${S.data.playlists.slice(-10).reverse().map(p => `<a class="card" href="#/playlist/${p.id}">${art(p.tracks[0])}<b>${esc(p.name)}</b><small>${songs(p.tracks.length)}</small></a>`).join('')}</div></section>`);
   if (S.data.recent.length) { S.lists.recent = S.data.recent; put('h-recent', cardRow('Recently played', S.data.recent, 'recent', '#/recent')); }
   const recs = recsUrl(q, ''), gurl = x => '/api/m/trending?genre=' + encodeURIComponent(x);
-  const seeds = S.data.likes.slice(0, 5).map(t => t.id), uid = S.user && S.user.id;
-  try { localStorage.setItem('niche:pre', JSON.stringify({ recs, seeds, urls: g.slice(0, 2).map(gurl) })); } catch { /* full */ } // index.html prefetches these on the next open
+  const seeds = S.data.likes.slice(0, 5).map(radioTail), uid = S.user && S.user.id, hits = hitsUrl(S.data, '');
+  try { localStorage.setItem('niche:pre', JSON.stringify({ recs, hits, seeds, urls: g.slice(0, 2).map(gurl) })); } catch { /* full */ } // index.html prefetches these on the next open
   clearTimeout(viewHome.t); viewHome.t = setTimeout(() => { // while idle, fetch the NEXT open's mix (another rotation) so it shows instantly then
-    const r = (ROT + 1 + Math.floor(Math.random() * 11)) % 12, urls = [recs + r, ...g.slice(0, 2).map(gurl), '/api/m/trending', ...['catchy', 'party', 'chill'].map(s => '/api/m/gems?sort=' + s)];
+    const r = (ROT + 1 + Math.floor(Math.random() * 11)) % 12, urls = [recs + r, hits + r, ...g.slice(0, 2).map(gurl), '/api/m/trending', ...['catchy', 'party', 'chill'].map(s => '/api/m/gems?sort=' + s)];
     if (seeds.length) urls.push('/api/m/radio/' + seeds[r % seeds.length]);
-    try { localStorage.setItem('niche:pre', JSON.stringify({ recs, seeds, urls: g.slice(0, 2).map(gurl), r })); } catch { /* full */ } // no snapshot next time? that rotation is still warm in the server cache
+    try { localStorage.setItem('niche:pre', JSON.stringify({ recs, hits, seeds, urls: g.slice(0, 2).map(gurl), r })); } catch { /* full */ } // no snapshot next time? that rotation is still warm in the server cache
     Promise.all(urls.map(u => fetch(u, { headers: { accept: 'application/json' } }).then(x => x.ok ? x.text() : Promise.reject(x.status)))).then(bodies => {
       if (!S.user || S.user.id !== uid) return;
       try { localStorage.setItem('niche:next', JSON.stringify({ uid, t: Date.now(), r, res: Object.fromEntries(urls.map((u, i) => [u, bodies[i]])) })); } catch { /* full */ }
     }).catch(() => {});
   }, 4000);
-  getTracks(recs + ROT).then(ts => { const l = rankRecs(ts, S.data, 40, MIX); S.lists.made = l; put('h-made', cardRow('Made for you', l, 'made'));
-    const n = newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); })
+  // the mix: songs they know next to finds from small artists; hitShare moves the balance as they play, like and skip
+  let err = null; const soft = p => p.catch(e => { err = e; return []; });
+  Promise.all([soft(getTracks(hits + ROT)), soft(getTracks(g.length ? recs + ROT : '/api/m/gems?sort=catchy'))]).then(([hs, ts]) => {
+    if (!hs.length && !ts.length) throw err || new Error('No songs came back.');
+    const known = rankRecs(hs, S.data, 60, { fresh: true, jitter: .6, drop: .03 }), l = blendMix(known, rankRecs(ts, S.data, 40, MIX), hitShare(S.data), 40); S.lists.made = l;
+    put('h-made', `<button class="btn mix-play" id="mix-play">${I('play')}Play my mix</button>` + cardRow('Made for you', l, 'made')); const mp = $('#mix-play', main); if (mp) mp.onclick = () => playList(l, 0, 'made');
+    const top = new Set(l.slice(0, 12).map(t => t.id)), h = known.filter(t => !top.has(t.id)); S.lists.hits = h; if (h.length >= 4) put('h-hits', cardRow('Hits for you', h, 'hits'));
+    const n= newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); })
     .catch(e => { const el = $('#h-made', main); if (el) oops(el, e, () => viewHome(main)); });
   if (S.user && S.user.owner) getTracks('/api/m/orb').then(ts => { S.lists.orb = ts; if (ts.length) put('h-orb', cardRow('OrbBeat · your channel', ts, 'orb')); }).catch(() => {});
   const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];
-  if (seed) getTracks('/api/m/radio/' + seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
+  const fav = (S.data.seeds || []).filter(s => s.tags && s.tags.length).sort((x, y) => y.x - x.x).slice(0, 8), more = fav.length ? [...new Set([fav[ROT % fav.length], fav[(ROT + 1) % fav.length]])] : [];
+  Promise.all(more.map(s => getTracks(`/api/m/hits?n=${encodeURIComponent(s.an)}&sc=${encodeURIComponent(s.tags[0])}&r=${ROT}`).catch(() => []))).then(rows => {
+    put('h-more', rows.map((ts, i) => { S.lists['more:' + i] = ts; return ts.length >= 4 ? cardRow(`More like ${more[i].a}`, ts, 'more:' + i) : ''; }).join('')); });
+  if (seed) radio(seed.id).then(ts => { const l = ts.slice(1); S.lists.because = l; put('h-because', cardRow(`Because you liked ${seed.t}`, l, 'because', '#/radio/' + seed.id)); }).catch(() => {});
   Promise.all(g.slice(0, 2).map(x => getTracks(gurl(x)).then(ts => [x, ts]).catch(() => [x, []]))).then(rows => {
     put('h-genres', rows.map(([x, ts]) => { S.lists['g:' + x] = ts; return cardRow(`Top ${x} this week`, ts, 'g:' + x, '#/genre/' + encodeURIComponent(x)); }).join(''));
   });
@@ -432,7 +523,7 @@ function viewDig(main, arg) {
   const g = gp.length ? gp.join('/') : (recsQuery(S.data).g[0] || ''), href = (s, x) => `#/dig/${s}/${encodeURIComponent(x)}`;
   main.innerHTML = `<div class="view-h"><h1>Dig</h1></div><p class="muted dig-sub">Hidden gems from small artists, scored for catchiness. Every artist here has under 100k followers.</p>
     <div class="chips dig-v" id="dig-v">${Object.entries(GEMS).map(([k, m]) => `<a class="chip" aria-pressed="${k === sort}" href="${href(k, g)}">${esc(m.title)}</a>`).join('')}</div>
-    <a class="toss-cta" href="#/toss">${I('toss')}<span><b>Dig or Toss</b><small class="muted">Dig it or toss it, one song at a time</small></span></a>
+    ${tossCta}
     <div class="chips dig-g" id="dig-g"></div><div id="dig-list"><div class="spin"></div></div>`;
   api('/api/m/gems/genres').then(j => {
     const gs = j.genres || [], el = $('#dig-g', main); if (!el) return;
@@ -452,28 +543,16 @@ function viewDig(main, arg) {
 let toss = null; const tossLog = []; let digRun = 0, genreArt = null;
 function stopToss() { if (toss) { toss.clip.pause(); toss.clip.removeAttribute('src'); toss = null; } }
 const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch { /* not allowed */ } };
-// quiet swipe sounds from the sound-styles kit (scripts/sfx/sound-style.json): dig = earthy land, toss = whoosh.
-// 3 variants each + slight pitch jitter so repeats never sound copied; muted via niche:sfx
-const sfx = (() => {
-  const on = () => localStorage.getItem('niche:sfx') !== 'off', bank = {};
-  const get = k => (bank[k] = bank[k] || [1, 2, 3].map(i => Object.assign(new Audio(`/app/sfx/${k}${i}.mp3`), { preload: 'auto' })));
-  const play = (k, vol) => { if (!on()) return; try {
-    const a = get(k)[Math.floor(Math.random() * 3)].cloneNode(); a.volume = vol; a.preservesPitch = false; a.playbackRate = 0.94 + Math.random() * 0.12; a.play().catch(() => {});
-  } catch { /* no audio */ } };
-  return { dig: () => play('dig', 0.35), toss: () => play('toss', 0.25), warm: () => { if (on()) { get('dig'); get('toss'); } } };
-})();
 // songs swiped in earlier visits, so a new visit never starts with the same cards
 const tossOld = new Set((() => { try { return JSON.parse(localStorage.getItem('niche:tossed')) || []; } catch { return []; } })());
 function viewToss(main) {
   if (!audio.paused) { audio.pause(); syncPlay(); }
   const clip = new Audio(), pool = []; let cur = null, stopAt = 0, busy = null, loads = 0;
-  const sndOn = () => localStorage.getItem('niche:sfx') !== 'off'; sfx.warm();
-  main.innerHTML = `<div class="view-h"><h1>Dig or Toss</h1><button class="chip" id="toss-snd" aria-pressed="${sndOn()}">${sndOn() ? 'Sound on' : 'Sound off'}</button></div><p class="muted toss-n" id="toss-n"></p>
+  main.innerHTML = `<div class="view-h"><h1>Dig or Toss</h1></div><p class="muted toss-n" id="toss-n"></p>
     <div class="toss"><div class="toss-deck" id="toss-deck"><div class="spin"></div></div><div class="toss-pile" id="toss-pile" aria-hidden="true"></div>
     <div class="tt-btns"><button class="tt-b toss-b" id="toss-toss" disabled>${I('toss')}Toss it</button><button class="tt-b love toss-b" id="toss-dig" disabled>${I('shovel')}Dig it</button></div>
     <p class="muted toss-taste" id="toss-taste"></p></div>`;
   const deck = $('#toss-deck', main), me = toss = { clip, key: k => k === 'ArrowRight' ? (fling(true), true) : k === 'ArrowLeft' ? (fling(false), true) : k === ' ' ? (clip.paused ? clip.play().catch(() => {}) : clip.pause(), true) : false };
-  $('#toss-snd', main).onclick = e => { const v = !sndOn(); localStorage.setItem('niche:sfx', v ? 'on' : 'off'); e.target.textContent = v ? 'Sound on' : 'Sound off'; e.target.setAttribute('aria-pressed', v); if (v) sfx.dig(); };
   const stats = () => { const d = tossLog.filter(a => a.love).length, top = tossTaste(tossLog);
     $('#toss-n', main).textContent = tossLog.length ? `${d} dug · ${tossLog.length - d} tossed` : 'Right if you dig it. Left to toss it.';
     $('#toss-pile', main).style.setProperty('--h', Math.min(d, 30));
@@ -489,7 +568,7 @@ function viewToss(main) {
     else { noteSkip(S.data, t, 0); ev(t, 'skip'); }
     save(); stats();
     digRun = dig ? digRun + 1 : 0;
-    if (dig) { sfx.dig(); buzz([12, 40, 18]); dirt(); if ([3, 5, 10, 20].includes(digRun)) pop(`${digRun} digs in a row!`); } else { sfx.toss(); buzz(8); }
+    if (dig) { buzz([12, 40, 18]); dirt(); if ([3, 5, 10, 20].includes(digRun)) pop(`${digRun} digs in a row!`); } else buzz(8);
     if (c) { // old card animates out on top while the next one is already live, so fast taps never get lost
       c.removeAttribute('id'); c.classList.add('gone', dig ? 'dug' : 'tossed'); c.style.transition = ''; c.style.transform = '';
       c.style.setProperty('--x0', (parseFloat(c.dataset.dx) || 0) + 'px');
@@ -611,8 +690,8 @@ function viewArtist(main, aid) {
     const ts = j.tracks || [], ar = j.artist, num = x => Number(x).toLocaleString('en-US'), plays = ts.reduce((s, t) => s + (t.p || 0), 0);
     const name = (ar && ar.name) || (ts[0] ? ts[0].a : 'Artist'), fol = isFollowing(S.data, aid);
     const btn = `<button class="btn${fol ? ' ghost' : ''}" id="ar-follow" aria-pressed="${fol}">${fol ? 'Following' : 'Follow'}</button>`;
-    const stats = ar ? `<div class="artist-stats" id="ar-stats"><span class="chip">${num(ar.f)} follower${ar.f === 1 ? '' : 's'}</span><span class="chip">${num(plays)} plays</span>${ar.loc ? `<span class="chip">${esc(ar.loc)}</span>` : ''}${ar.f < 1000 ? '<span class="chip early" id="ar-early">You found them early</span>' : ''}</div>` : '';
-    listView(main, { title: name, sub: ar && ar.f <= 100000 ? 'Small artist' : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: btn + stats });
+    const stats = ar && !ar.big ? `<div class="artist-stats" id="ar-stats"><span class="chip">${num(ar.f)} follower${ar.f === 1 ? '' : 's'}</span><span class="chip">${num(plays)} plays</span>${ar.loc ? `<span class="chip">${esc(ar.loc)}</span>` : ''}${ar.f < 1000 ? '<span class="chip early" id="ar-early">You found them early</span>' : ''}</div>` : '';
+    listView(main, { title: name, sub: ar && !ar.big && ar.f <= 100000 ? 'Small artist' : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: btn + stats });
     $('#ar-follow', main).onclick = e => {
       const on = toggleFollow(S.data, { id: aid, a: name, art: (ts[0] || {}).art }), b = e.currentTarget; save();
       b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('ghost', on); b.setAttribute('aria-pressed', on);
@@ -623,7 +702,7 @@ function viewArtist(main, aid) {
 }
 function viewRadio(main, id) {
   main.innerHTML = '<div class="spin"></div>';
-  getTracks('/api/m/radio/' + encodeURIComponent(id)).then(ts => listView(main, { title: (ts[0] ? ts[0].t : 'Song') + ' Radio', sub: 'Radio', tracks: ts, ctx: 'radio:' + id, cover: `<div class="ph cover">${I('radio')}</div>` }))
+  radio(id).then(ts => listView(main, { title: (ts[0] ? ts[0].t : 'Song') + ' Radio', sub: 'Radio', tracks: ts, ctx: 'radio:' + id, cover: `<div class="ph cover">${I('radio')}</div>` }))
     .catch(e => oops(main, e, () => viewRadio(main, id))).finally(() => paint(main));
 }
 function viewLibrary(main) {
@@ -693,7 +772,7 @@ function viewSettings(main) {
     </section>
     <section class="set-sec"><h2>Look</h2><div class="set-row"><span>Theme</span><div class="seg" role="group" aria-label="Theme">${['system', 'dark', 'light'].map(x => `<button data-th="${x}" aria-pressed="${th === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div></div></section>
     <section class="set-sec"><h2>App</h2><div class="set-row"><span>Install Niche on this computer or phone</span><a class="chip" href="#/get" id="set-get">${I('get')}Get the app</a></div></section>
-    <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" href="#/welcome">Redo setup</a></div></section>
+    <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" id="set-taste" href="#/welcome">${S.cfg.google ? 'Use my YouTube or pick artists' : 'Pick artists again'}</a></div></section>
     ${S.cfg.donate ? '<section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>' : ''}
     <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API, and Creative Commons songs from <a class="link" href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>.</p>
       <p style="margin:12px 0 0"><a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
@@ -874,7 +953,7 @@ function wirePlayer() {
   $('#np-repeat').onclick = () => { const r = Q.cycleRepeat(); toast({ off: 'Repeat off', all: 'Repeat all', one: 'Repeat one' }[r]); syncNp(); };
   $('#np-add').onclick = () => Q.cur() && addToPlaylistSheet(Q.cur());
   $('#np-more').onclick = () => Q.cur() && trackMenu(Q.cur());
-  $('#np-radio').onclick = async () => { const t = Q.cur(); if (!t) return; try { const ts = await getTracks('/api/m/radio/' + t.id); const rest = ts.filter(x => x.id !== t.id); Q.set([t, ...rest], 0, 'radio:' + t.id); toast(`Song radio: ${songs(rest.length)} queued`); syncNp(); } catch (e) { toast(e.message); } };
+  $('#np-radio').onclick = async () => { const t = Q.cur(); if (!t) return; try { const ts = await radio(t.id); const rest = ts.filter(x => x.id !== t.id); Q.set([t, ...rest], 0, 'radio:' + t.id); toast(`Song radio: ${songs(rest.length)} queued`); syncNp(); } catch (e) { toast(e.message); } };
   $('#np-tab-q').onclick = () => { sideTab = 'q'; $('#np-tab-q').setAttribute('aria-pressed', true); $('#np-tab-l').setAttribute('aria-pressed', false); renderSide(); };
   $('#np-tab-l').onclick = () => { sideTab = 'l'; $('#np-tab-l').setAttribute('aria-pressed', true); $('#np-tab-q').setAttribute('aria-pressed', false); renderSide(); };
   const seek = $('#np-seek');

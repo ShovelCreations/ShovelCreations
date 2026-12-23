@@ -17,7 +17,7 @@ try{var lu=JSON.parse(localStorage.getItem('niche:lastuser')||'null');if(!lu)ret
 var n=JSON.parse(localStorage.getItem('niche:next')||'null');localStorage.removeItem('niche:next');var h=JSON.parse(localStorage.getItem('niche:pre')||'null');if(h&&h.r>=0&&h.r<12)r=h.r;
 if(n&&n.uid===lu.id&&Date.now()-n.t<864e5){r=n.r;Object.keys(n.res).forEach(function(u){P[u]=Promise.resolve(new Response(n.res[u],{status:200,headers:{'content-type':'application/json'}}))})}
 w.__rot=r;['catchy','party','chill'].forEach(function(s){go('/api/m/gems?sort='+s)});go('/api/m/trending');
-if(!h)return;go(h.recs+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/'+h.seeds[r%Math.min(5,h.seeds.length)])}catch(e){}})();
+if(!h)return;go(h.recs+r);if(h.hits)go(h.hits+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/'+h.seeds[r%Math.min(5,h.seeds.length)])}catch(e){}})();
 </script>
 <link rel="stylesheet" href="/app/app.css">
 <link rel="modulepreload" href="/app/app.js"><link rel="modulepreload" href="/app/core.js"><link rel="modulepreload" href="/app/yt.js">
