@@ -1,0 +1,31 @@
+# Daily: find the official YouTube videos of songs people put in playlists (TikTok hits, indie, charts, missed imports). Metadata only.
+name: Song book
+on:
+  schedule: [{ cron: '41 10 * * *' }]
+  workflow_dispatch:
+    inputs:
+      dry: { description: '1 = measure only, send nothing', default: '0' }
+      parts: { description: 'Do 1/N of the artists', default: '4' }
+      units: { description: 'Most YouTube units to use', default: '2200' }
+      searches: { description: 'Most searches (100 a day for all jobs)', default: '25' }
+permissions: { contents: read }
+concurrency: { group: songs, cancel-in-progress: false }
+jobs:
+  songs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/yt/songs.mjs
+        env:
+          DRY: ${{ inputs.dry || '0' }}
+          PARTS: ${{ inputs.parts || '4' }}
+          UNITS: ${{ inputs.units || '2200' }}
+          SEARCHES: ${{ inputs.searches || '25' }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GEMS_KEY: ${{ secrets.GEMS_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: songs, path: songs.json, retention-days: 7 }
