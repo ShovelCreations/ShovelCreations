@@ -1,0 +1,121 @@
+// Playlist import. names(): read the song names behind a public link. find(): match a few names to songs Niche can play.
+// Reads only public pages and official APIs; YouTube songs play through the official embed.
+import { nameKey, cleanSong } from './app/core.js';
+import { linkKind, sameSong, sameTitle, songKey, splitArtists } from './app/moves.js';
+import { audius, normList } from './music.js';
+
+const UA = 'NicheApp/1.0 (playlist import)', MAX = 500, DAY = 864e5, UNITS = 1500; // UNITS: YouTube quota imports may use per day (the jobs share the same 10,000)
+const VID = /^[A-Za-z0-9_-]{11}$/, s = (x, n = 200) => String(x || '').trim().slice(0, n);
+const CLOSED = { error: 'Could not read that playlist. Make sure it is public.', status: 400 };
+const page = url => fetch(url, { headers: { 'user-agent': UA, accept: 'text/html', 'accept-language': 'en' }, redirect: 'follow' });
+const script = (html, mark) => { const i = html.indexOf(mark); if (i < 0) return ''; const a = html.indexOf('>', i) + 1; return html.slice(a, html.indexOf('</script>', a)); };
+const secs = iso => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || '') || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
+
+const bytes = b64 => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(b64); const x = atob(b64), out = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) out[i] = x.charCodeAt(i); return out; }; // a plain loop: the page is 400 KB and CPU time is short
+export function readSpotify(html) {
+  const raw = script(html, 'id="initialState"'); if (!raw) return null;
+  const j = JSON.parse(new TextDecoder().decode(bytes(raw.trim())));
+  const p = Object.entries((j.entities || {}).items || {}).find(([k, v]) => k.startsWith('spotify:playlist:') && v && v.content); if (!p) return null;
+  const items = (p[1].content.items || []).map(x => {
+    const d = (x.itemV3 || {}).data || {}, id = d.identityTrait || {}, v2 = (x.itemV2 || {}).data || {}, a = ((id.contributors || {}).items || []).map(y => y.name), b = ((v2.artists || {}).items || []).map(y => (y.profile || {}).name);
+    return { t: s(id.name || v2.name), a: s((a.length ? a : b).filter(Boolean).join(', ')), d: ((d.consumptionExperienceTrait || {}).duration || {}).seconds || 0 };
+  }).filter(x => x.t);
+  return { name: s(p[1].name, 80), items, total: +p[1].content.totalCount || items.length };
+}
+export function readApple(html) {
+  const raw = script(html, 'serialized-server-data'); if (!raw) return null;
+  const j = JSON.parse(raw), secsOf = (((j.data || j)[0] || {}).data || {}).sections || [], head = secsOf.find(x => /HeaderLockup/.test(x.itemKind || '')), h = ((head || {}).items || [])[0] || {};
+  const who = s((((h.subtitleLinks || [])[0]) || {}).title), album = /album/i.test((h.contentDescriptor || {}).kind || '');
+  const items = secsOf.filter(x => x.itemKind === 'trackLockup').flatMap(x => x.items || []).map(x => ({ t: s(x.title), a: s((x.subtitleLinks || []).map(y => y.title).join(', ') || x.artistName || (album ? who : '')), d: Math.round((x.duration || 0) / 1000) })).filter(x => x.t);
+  return { name: s(h.title, 80), items, total: items.length };
+}
+
+// ---- YouTube Data API, with a daily limit so imports can't starve the music jobs ----
+const today = () => 'units|' + new Date().toISOString().slice(0, 10);
+async function spend(env, n) {
+  const r = await env.DB.prepare('INSERT INTO imp(k, j, t) VALUES(?, ?, ?) ON CONFLICT(k) DO UPDATE SET j = CAST(CAST(j AS INTEGER) + ? AS TEXT) RETURNING CAST(j AS INTEGER) n').bind(today(), String(n), Date.now(), n).first();
+  return r.n <= UNITS;
+}
+const yt = async (env, path, q) => { const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key: env.YOUTUBE_API_KEY })); if (!r.ok) throw Object.assign(new Error('youtube ' + r.status), { status: r.status }); return r.json(); };
+const VF = 'items(id,status(embeddable,privacyStatus),contentDetails(duration,regionRestriction))'; // ask only for what we read
+const playable = v => { const st = v.status || {}, r = (v.contentDetails || {}).regionRestriction || {}; return !!st.embeddable && st.privacyStatus !== 'private' && !(r.blocked || []).includes('US') && !(r.allowed && !r.allowed.includes('US')); };
+async function readYoutube(env, id) {
+  if (!env.YOUTUBE_API_KEY) return { error: 'YouTube import is not set up yet.', status: 501 };
+  if (/^(LM|LL|WL|RD)/.test(id)) return { error: 'That list is private to you. Make a normal playlist, set it to public or unlisted, and paste its link.', status: 400 };
+  if (!await spend(env, 9)) return { error: 'Too many YouTube imports today. Try again tomorrow, or paste a song list.', status: 429 };
+  try {
+    const list = [], info = yt(env, 'playlists', { part: 'snippet', id, fields: 'items/snippet/title' }).catch(() => ({})); let tok = '', total = 0;
+    for (let i = 0; i < 4; i++) { const r = await yt(env, 'playlistItems', { part: 'snippet', maxResults: 50, playlistId: id, fields: 'nextPageToken,pageInfo/totalResults,items/snippet(title,videoOwnerChannelTitle,resourceId/videoId)', ...(tok ? { pageToken: tok } : {}) }); total = (r.pageInfo || {}).totalResults || 0; list.push(...(r.items || [])); if (!(tok = r.nextPageToken)) break; }
+    const rows = list.map(i => ({ vid: ((i.snippet || {}).resourceId || {}).videoId || '', title: (i.snippet || {}).title || '', ch: (i.snippet || {}).videoOwnerChannelTitle || '' })).filter(x => VID.test(x.vid) && x.title !== 'Private video' && x.title !== 'Deleted video');
+    const ok = new Map(), packs = []; for (let i = 0; i < rows.length; i += 50) packs.push(rows.slice(i, i + 50).map(x => x.vid));
+    for (const r of await Promise.all(packs.map(p => yt(env, 'videos', { part: 'status,contentDetails', id: p.join(','), maxResults: 50, fields: VF })))) for (const v of r.items || []) ok.set(v.id, { on: playable(v), d: secs((v.contentDetails || {}).duration) });
+    const items = rows.map(x => { const c = cleanSong(x.title, x.ch), o = ok.get(x.vid) || {}; return { t: s(c.t), a: s(c.a), d: o.d || 0, ...(o.on ? { vid: x.vid } : {}) }; }).filter(x => x.t);
+    return { name: s((((await info).items || [])[0] || { snippet: {} }).snippet.title, 80), items, total: Math.max(total, items.length) };
+  } catch (e) { return e.status === 403 ? { error: 'YouTube is busy. Try again later, or paste a song list.', status: 503 } : CLOSED; }
+}
+async function spotifyApi(env, id) { // used when the owner has a Spotify developer app
+  const t = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { authorization: 'Basic ' + btoa(env.SPOTIFY_CLIENT_ID + ':' + env.SPOTIFY_CLIENT_SECRET), 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials' }).then(r => r.json());
+  const r = await fetch('https://api.spotify.com/v1/playlists/' + id + '?fields=name,tracks(total,items(track(name,duration_ms,artists(name))))', { headers: { authorization: 'Bearer ' + t.access_token } });
+  if (!r.ok) return null; const p = await r.json(), items = (p.tracks.items || []).filter(i => i.track).map(i => ({ t: s(i.track.name), a: s(i.track.artists.map(x => x.name).join(', ')), d: Math.round((i.track.duration_ms || 0) / 1000) }));
+  return { name: s(p.name, 80), items, total: p.tracks.total };
+}
+export async function names(env, url) {
+  let l = linkKind(url);
+  for (let i = 0; l && l.kind === 'short' && i < 3; i++) { const r = await fetch(l.url, { redirect: 'manual', headers: { 'user-agent': UA } }), to = r.headers.get('location'); l = to ? linkKind(new URL(to, l.url).href) : null; }
+  if (!l || !l.kind || l.kind === 'short') return { error: 'Paste a playlist link from Spotify, Apple Music or YouTube Music.', status: 400 };
+  let r = null;
+  if (l.kind === 'youtube') r = await readYoutube(env, l.id);
+  else {
+    if (l.kind === 'spotify' && env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET) r = await spotifyApi(env, l.id).catch(() => null);
+    if (!r) { const w = await page(l.kind === 'spotify' ? 'https://open.spotify.com/playlist/' + l.id : l.url).catch(() => null), html = w && w.ok ? await w.text() : ''; try { r = html && (l.kind === 'spotify' ? readSpotify(html) : readApple(html)); } catch { r = null; } }
+  }
+  if (!r) return CLOSED; if (r.error) return r;
+  return r.items.length ? { from: l.kind, name: r.name, items: r.items.slice(0, MAX), total: r.total } : CLOSED;
+}
+
+const parse = j => { try { return JSON.parse(j); } catch { return null; } };
+const marks = l => l.map(() => '?').join(',');
+const vidTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: s(it.t), a: s(it.a, 120) || 'YouTube', aid: it.ch ? 'yc' + it.ch : '', art: 'https://i.ytimg.com/vi/' + it.vid + '/hqdefault.jpg', d: it.d || 0, g: '', m: '', tags: [] });
+const best = (want, l) => l.filter(t => sameSong(want, t)).map(t => [(want.d && t.d ? Math.min(60, Math.abs(want.d - t.d)) : 30) + (songKey(want.t) === songKey(t.t) ? 0 : 20), t]).sort((x, y) => x[0] - y[0]).map(x => x[1])[0] || null;
+// an artist's own channel (handle guess, 1 unit) and its 50 most played videos (1 unit); kept 25 days, so the next import is free
+async function artistVideos(env, an, name, known) {
+  let ch = known || '';
+  if (!ch) for (const h of [an, an + 'official', an + 'music']) {
+    if (!/^[a-z0-9]{2,30}$/.test(h)) break;
+    const c = ((await yt(env, 'channels', { part: 'snippet,statistics', forHandle: h })).items || [])[0];
+    if (c && nameKey(c.snippet.title) === an && (+c.statistics.subscriberCount || 0) >= 500) { ch = c.id; break; }
+  }
+  const l = ch ? ((await yt(env, 'playlistItems', { part: 'snippet', maxResults: 50, playlistId: 'UULP' + ch.slice(2), fields: 'items/snippet(title,resourceId/videoId)' }).catch(e => { if (e.status === 404) return {}; throw e; })).items || []).map(x => { const c = cleanSong(x.snippet.title, name); return [x.snippet.resourceId.videoId, s(c.t), x.snippet.title.slice(0, 120)]; }) : [];
+  await env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)').bind('ch|' + an, JSON.stringify({ ch, l }), Date.now()).run();
+  return { ch, l };
+}
+// items: up to 6 { t, a, d, vid }. Answer: one track or null for each. (Small groups keep each call inside the free plan's limits.)
+export async function find(env, list) {
+  const items = (Array.isArray(list) ? list : []).slice(0, 6).map(x => ({ t: s(x && x.t), a: s(x && x.a), d: Math.max(0, Number(x && x.d) || 0), vid: VID.test((x && x.vid) || '') ? x.vid : '' })), out = items.map(x => x.vid ? vidTrack(x) : null);
+  const open = () => items.map((x, i) => [x, i]).filter(([x, i]) => !out[i] && x.t), put = (i, t) => { if (t) out[i] = t; };
+  // 1) songs we already list
+  const ans = [...new Set(open().flatMap(([x]) => splitArtists(x.a)))].slice(0, 30);
+  if (ans.length) {
+    const l = (await env.DB.prepare('SELECT j FROM hits WHERE an IN (' + marks(ans) + ') LIMIT 300').bind(...ans).all()).results.map(r => parse(r.j)).filter(Boolean);
+    for (const [x, i] of open()) put(i, best(x, l));
+  }
+  // 2) Audius, only when the artist is the same
+  await Promise.all(open().map(async ([x, i]) => put(i, best(x, await audius('/tracks/search', { query: (x.a.split(',')[0] + ' ' + x.t).trim().slice(0, 100), limit: 5 }).then(normList).catch(() => [])))));
+  // 3) the artist's own YouTube channel
+  const left = open().filter(([x]) => x.a), firsts = new Map(left.map(([x]) => { const n = x.a.split(/\s*[,;]\s*/)[0]; return [nameKey(n), n]; }).filter(([k]) => k));
+  if (firsts.size && env.YOUTUBE_API_KEY) {
+    const ks = [...firsts.keys()], [c, h] = await env.DB.batch([env.DB.prepare('SELECT k, j FROM imp WHERE t > ? AND k IN (' + marks(ks) + ')').bind(Date.now() - 25 * DAY, ...ks.map(k => 'ch|' + k)), env.DB.prepare('SELECT an, ch FROM hitch WHERE an IN (' + marks(ks) + ')').bind(...ks)]);
+    const have = new Map(c.results.map(r => [r.k.slice(3), parse(r.j)])), known = new Map(h.results.map(r => [r.an, r.ch])), need = ks.filter(k => !have.get(k));
+    if (!need.length || await spend(env, need.length * 3 + 1)) try {
+      await Promise.all(need.map(async k => have.set(k, await artistVideos(env, k, firsts.get(k), known.get(k)).catch(() => null))));
+      const cand = left.map(([x, i]) => { const n = x.a.split(/\s*[,;]\s*/)[0], v = have.get(nameKey(n)); return [x, i, v ? v.l.filter(y => sameTitle(x.t, y[1]) && !/#?shorts\b/i.test(y[2])).slice(0, 6).map(y => ({ vid: y[0], t: y[1], a: n, ch: v.ch })) : []]; });
+      const ids = [...new Set(cand.flatMap(y => y[2].map(z => z.vid)))].slice(0, 50);
+      if (ids.length) {
+        const ok = new Map(((await yt(env, 'videos', { part: 'status,contentDetails', id: ids.join(','), maxResults: 50, fields: VF })).items || []).filter(playable).map(v => [v.id, secs(v.contentDetails.duration)]));
+        for (const [x, i, l] of cand) put(i, best(x, l.filter(y => ok.get(y.vid) >= 60 && ok.get(y.vid) <= 1200).map(y => vidTrack({ ...y, d: ok.get(y.vid) }))));
+      }
+    } catch (e) { console.log('import youtube', String(e)); }
+  }
+  return out;
+}
+export const tidy = env => env.DB.prepare('DELETE FROM imp WHERE t < ?').bind(Date.now() - 28 * DAY).run(); // YouTube data is refreshed or dropped within 30 days

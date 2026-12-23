@@ -4,8 +4,9 @@
 // Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
 import { meta as stickyMeta, blend } from './sticky.js';
-import { audius, normList, nicheList, normTrack, mixRadio, parseLines, NICHE, jamendo, jmList, jmTag } from './music.js';
-import { hitList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
+import { audius, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
+import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
+import { hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
 const TRACK_ID = /^[A-Za-z0-9]{1,20}$/, SHARE_ID = /^[a-z0-9]{10}$/;
@@ -151,11 +152,11 @@ async function gemTracks(env, sort, genres = [], limit = 400, offset = 0) {
 const YT_VID = /^[A-Za-z0-9_-]{11}$/, YT_CH = /^UC[A-Za-z0-9_-]{22}$/;
 async function ytTracks(env, genres = [], limit = 120, offset = 0, ch = '') {
   const per = {}, w = ch ? ' AND ch = ?' : genres.length ? ` AND genre IN (${genres.map(() => '?').join(',')})` : '';
-  const rs = await env.DB.prepare(`SELECT j FROM yt WHERE views <= ${NICHE.plays} AND subs <= ${NICHE.followers}${w} ORDER BY sticky DESC LIMIT ? OFFSET ?`).bind(...(ch ? [ch] : genres), limit, offset).all();
+  const rs = await env.DB.prepare(`SELECT j FROM yt WHERE views <= ${MID.plays} AND subs <= ${MID.followers}${w} ORDER BY sticky DESC LIMIT ? OFFSET ?`).bind(...(ch ? [ch] : genres), limit, offset).all();
   return rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(t => t && (ch || (per[t.aid] = (per[t.aid] || 0) + 1) <= 2));
 }
 async function cached(req, ctx, ttl, fn) {
-  const ku = new URL(req.url); ku.searchParams.set('_cv', '14'); // bump when the track shape changes
+  const ku = new URL(req.url); ku.searchParams.set('_cv', '15'); // bump when the track shape changes
   const c = caches.default, key = new Request(ku.toString(), { method: 'GET' });
   const hit = await c.match(key); if (hit) return hit;
   const body = await fn(), empty = Array.isArray(body && body.tracks) && !body.tracks.length; // an empty list is usually a brief upstream error: never cache it
@@ -163,13 +164,6 @@ async function cached(req, ctx, ttl, fn) {
   const r = json(body, 200, { 'cache-control': empty ? 'no-store' : `public, max-age=${ttl}` });
   if (!empty) ctx.waitUntil(c.put(key, r.clone()));
   return r;
-}
-const words = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/official|video|audio|lyrics?|hd|4k|ft\.?|feat\.?/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 1);
-function matchScore(want, got) {
-  const w = new Set(words(want.t)), g = words(got.t); if (!w.size) return 0;
-  let hit = 0; for (const x of g) if (w.has(x)) hit++;
-  const artist = want.a && words(want.a).some(x => words(got.a).includes(x)) ? 0.5 : 0;
-  return hit / w.size + artist;
 }
 export const ytTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: String(it.t).slice(0, 200), a: String(it.a || it.ch || 'YouTube').slice(0, 120), aid: '', art: `https://i.ytimg.com/vi/${it.vid}/hqdefault.jpg`, d: 0, g: '', m: '', tags: [] });
 // owner-only row: the owner's own YouTube channel (OrbBeat), played through the official embed player.
@@ -191,32 +185,6 @@ async function orbTracks(env) {
   })));
   const { results } = await env.DB.prepare('SELECT vid, t FROM orb WHERE ok=1 ORDER BY pub DESC LIMIT 200').all();
   return results.map(o => ytTrack({ vid: o.vid, t: o.t, a: 'OrbBeat' }));
-}
-
-async function importNames(env, kind, url) {
-  if (kind === 'spotify') {
-    if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return { error: 'Spotify import is not set up yet.', status: 501 };
-    const id = (String(url).match(/playlist[/:]([A-Za-z0-9]{10,40})/) || [])[1]; if (!id) return { error: 'Paste a Spotify playlist link.', status: 400 };
-    const t = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { authorization: 'Basic ' + btoa(env.SPOTIFY_CLIENT_ID + ':' + env.SPOTIFY_CLIENT_SECRET), 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials' }).then(r => r.json());
-    const r = await fetch(`https://api.spotify.com/v1/playlists/${id}?fields=name,tracks.items(track(name,artists(name)))`, { headers: { authorization: 'Bearer ' + t.access_token } });
-    if (!r.ok) return { error: 'Could not read that playlist. Is it public?', status: 400 };
-    const p = await r.json();
-    return { name: p.name, items: (p.tracks.items || []).filter(i => i.track).map(i => ({ t: i.track.name, a: (i.track.artists[0] || {}).name || '' })) };
-  }
-  if (kind === 'youtube') {
-    if (!env.YOUTUBE_API_KEY) return { error: 'YouTube import is not set up yet.', status: 501 };
-    const id = (String(url).match(/[?&]list=([A-Za-z0-9_-]{10,60})/) || [])[1]; if (!id) return { error: 'Paste a YouTube playlist link.', status: 400 };
-    const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${id}&key=${env.YOUTUBE_API_KEY}`);
-    if (!r.ok) return { error: 'Could not read that playlist. Is it public?', status: 400 };
-    const p = await r.json();
-    return { name: 'YouTube import', items: (p.items || []).map(i => {
-      const s = i.snippet || {}, vid = ((s.resourceId || {}).videoId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 11);
-      const [a, ...t] = String(s.title || '').split(' - ');
-      const base = t.length ? { a, t: t.join(' - ') } : { a: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, ''), t: s.title || '' };
-      return { ...base, vid, ch: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, '') };
-    }).filter(x => x.t && x.t !== 'Private video' && x.t !== 'Deleted video') };
-  }
-  return { error: 'Unknown import type.', status: 400 };
 }
 
 async function stripe(env, method, path, form) {
@@ -251,7 +219,7 @@ async function api(req, env, url, ctx) {
   const body = m === 'GET' || m === 'DELETE' ? {} : await req.json().catch(() => ({}));
   let mm;
 
-  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || '', imports: { spotify: !!(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET), youtube: !!env.YOUTUBE_API_KEY }, mail: env.RESEND_API_KEY ? 'live' : env.TEST_KEY ? 'test' : 'off', donate: env.STRIPE_SECRET_KEY ? (env.STRIPE_SECRET_KEY.startsWith('sk_live_') ? 'live' : 'test') : '' });
+  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || '', mail: env.RESEND_API_KEY ? 'live' : env.TEST_KEY ? 'test' : 'off', donate: env.STRIPE_SECRET_KEY ? (env.STRIPE_SECRET_KEY.startsWith('sk_live_') ? 'live' : 'test') : '' });
 
   // ---- donations (Stripe Checkout; card data never touches us) ----
   if (p === '/api/donate' && m === 'POST') {
@@ -345,6 +313,7 @@ async function api(req, env, url, ctx) {
   });
   if (p === '/api/m/jamendo' && m === 'GET') { const g = url.searchParams.get('genre') || '', r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
     return cached(req, ctx, 900, async () => ({ tracks: jmList(await jamendo(env, 'tracks', { ...(g ? { tags: jmTag(g) } : {}), limit: 30, offset: 30 * (r % 4), order: 'popularity_month' }), g) })); }
+  if (p === '/api/m/mid' && m === 'GET') return cached(req, ctx, 900, async () => ({ tracks: await midList(env, url) })); // artists with under 1M followers
   if (p === '/api/m/yt' && m === 'GET') { const g = (url.searchParams.get('genre') || '').slice(0, 40), r = Math.min(11, Math.max(0, parseInt(url.searchParams.get('r'), 10) || 0));
     return cached(req, ctx, 900, async () => ({ tracks: (await ytTracks(env, g ? [g] : [], 90, 30 * (r % 3))).slice(0, 40) })); }
   if ((mm = p.match(/^\/api\/m\/(track|radio)\/yt([A-Za-z0-9_-]{11})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
@@ -359,7 +328,7 @@ async function api(req, env, url, ctx) {
     return { tracks: mixRadio(seed, [await ytTracks(env, [], 20, 0, row.ch), await ytTracks(env, [row.genre], 60)]) };
   });
   if ((mm = p.match(/^\/api\/m\/artist\/yc(UC[A-Za-z0-9_-]{22})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
-    const own = await ytTracks(env, [], 50, 0, mm[1]), ts = own.length ? own : await hitsOf(env, mm[1]);
+    const own = await ytTracks(env, [], 50, 0, mm[1]), top = await hitsOf(env, mm[1]), has = new Set(top.map(t => t.id)), ts = [...top, ...own.filter(t => !has.has(t.id))];
     return { tracks: ts, artist: ts[0] ? { name: ts[0].a, f: ts[0].f, ...(ts[0].hit ? { big: 1 } : {}), n: ts.length, loc: '' } : null };
   });
   if ((mm = p.match(/^\/api\/m\/track\/([A-Za-z0-9]{1,20})$/)) && m === 'GET') return cached(req, ctx, 3600, async () => ({ track: normTrack(await audius('/tracks/' + mm[1])) }));
@@ -399,8 +368,9 @@ async function api(req, env, url, ctx) {
       // last list: scored hidden gems in the listener's genres from D1 (already slim and niche-checked)
       const gems = gs.length ? gemTracks(env, ['catchy', 'party', 'chill'][r % 3], gs.slice(0, 2), 30, 15 * (r % 4)).catch(() => []) : [];
       const yts = gs.length ? ytTracks(env, gs.slice(0, 2), 20, 10 * (r % 4)).catch(() => []) : []; // sticky YouTube finds, also pre-slim
-      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems, yts]);
-      const norm = lists.map((l, i) => i >= lists.length - 2 ? l : nicheList(l)), out = [], seen = new Set();
+      const mids = gs.length ? midList(env, url, 20).catch(() => []) : []; // mid-size artists, also pre-slim
+      const lists = await Promise.all([...moody, ...gs.flatMap(deep), ...as.map(a => soft(`/users/${a}/tracks`, { limit: 10, sort: 'plays' })), gems, yts, mids]);
+      const norm = lists.map((l, i) => i >= lists.length - 3 ? l : nicheList(l)), out = [], seen = new Set();
       for (let i = 0; out.length < 250 && norm.some(l => l.length > i); i++) for (const l of norm) { const t = l[i]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } }
       return { tracks: out, ...(failed ? { _ttl: 60 } : {}) };
     });
@@ -423,12 +393,12 @@ async function api(req, env, url, ctx) {
       await env.DB.prepare(GEM_FILL).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
     }
-    if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${NICHE.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
+    if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${MID.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
     if (p === '/api/gems/hitch' && m === 'GET') return json({ ch: await hitArtists(env) });
     if (p === '/api/gems/hits' && m === 'POST') return json(await loadHits(env, body, DAY));
     if (p === '/api/gems/yt' && m === 'POST') { // rows from scripts/yt/pull.mjs: public stats only, score computed here
       const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0));
-      const rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && num(r.views) <= NICHE.plays && num(r.subs) <= NICHE.followers).slice(0, 50);
+      const rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && num(r.views) <= MID.plays && num(r.subs) <= MID.followers).slice(0, 50);
       if (!rows.length) return json({ loaded: 0 });
       const evs = Object.fromEntries((await env.DB.prepare(`SELECT * FROM ev WHERE id IN (${rows.map(() => '?').join(',')})`).bind(...rows.map(r => 'yt' + r.vid)).all()).results.map(e => [e.id, e]));
       const st = env.DB.prepare('INSERT INTO yt(id, ch, genre, j, meta, sticky, views, subs, t) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET j=excluded.j, genre=excluded.genre, meta=excluded.meta, sticky=excluded.sticky, views=excluded.views, subs=excluded.subs');
@@ -618,20 +588,11 @@ async function api(req, env, url, ctx) {
     await env.DB.prepare('INSERT OR REPLACE INTO shared(id, user_id, blob, t) VALUES(?,?,?,?)').bind(id, uid, raw, Date.now()).run();
     return json({ id });
   }
-  if (p === '/api/import' && m === 'POST') {
-    let res;
-    if (body.kind === 'text') { const items = parseLines(body.text, 40); res = items.length ? { name: 'My imported songs', items } : { error: 'Paste one song per line.', status: 400 }; }
-    else res = await importNames(env, body.kind, body.url);
-    if (res.error) return json({ error: res.error }, res.status);
-    const items = res.items.slice(0, 40), found = [], seen = new Set();
-    const results = await Promise.all(items.map(it => audius('/tracks/search', { query: `${it.a} ${it.t}`.trim().slice(0, 100), limit: 5 }).then(normList).catch(() => [])));
-    results.forEach((list, i) => {
-      const best = list.map(t => [matchScore(items[i], t), t]).sort((a, b) => b[0] - a[0])[0];
-      if (best && best[0] >= 0.6 && !seen.has(best[1].id)) { seen.add(best[1].id); found.push(best[1]); }
-      else if (items[i].vid && items[i].vid.length === 11) found.push(ytTrack(items[i])); // no Audius match: play the video itself via the official YouTube player
-    });
-    return json({ name: res.name, tracks: found, asked: items.length });
+  if (p === '/api/import' && m === 'POST') { // the song names behind a public playlist link
+    const r = await importNames(env, String(body.url || '').slice(0, 500)); ctx.waitUntil(importTidy(env).catch(() => {}));
+    return r.error ? json({ error: r.error }, r.status) : json(r);
   }
+  if (p === '/api/import/find' && m === 'POST') return json({ tracks: await importFind(env, body.items) }); // up to 6 names -> songs we can play
   if (p === '/api/me' && m === 'DELETE') {
     await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'evu WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(uid)));
     return json({ ok: true }, 200, { 'set-cookie': setCookie('', 0) });

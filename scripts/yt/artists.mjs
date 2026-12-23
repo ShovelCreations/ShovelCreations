@@ -34,5 +34,37 @@ export const SCENES = [
   ['Soundtrack', 'soundtrack', 'Hans Zimmer, Ludovico Einaudi, John Williams, Ramin Djawadi, Two Steps From Hell, Ludwig Goransson, Yiruma'],
   ['Experimental', 'experimental', 'Bjork, JPEGMAFIA, Death Grips, FKA twigs, Arca, 100 gecs, underscores, Magdalena Bay, A$AP Rocky'],
 ];
-// a ";" list is for names that hold a comma; "Tyler, the Creator" is glued back by hand
-export const ARTISTS = SCENES.flatMap(([g, sc, s]) => (s.includes(';') ? s.split(';') : s.replace('Tyler, the', 'Tyler\0the').split(',')).map(n => ({ g, sc, name: n.replace('\0', ', ').trim() })));
+// Mid-size artists, for the "Rising artists" row. The job checks real follower counts: over 1M on YouTube and the artist is left out.
+export const MID_SCENES = [
+  ['Pop', 'bedroom pop', 'Faye Webster, Dayglow, Peach Pit, Cuco, Boy Pablo, mxmtoon, Still Woozy, Men I Trust, Yot Club, Current Joys, Launder, Hers, Vansire, Suki Waterhouse, Holly Humberstone, Ethel Cain, Role Model, Del Water Gap, Briston Maroney, Hazel English'],
+  ['Pop', 'main pop', 'MUNA, Caroline Polachek, Rina Sawayama, Maisie Peters, Griff, Remi Wolf, Slayyyter, Allie X, Carly Rae Jepsen, Fletcher, Hayley Kiyoko, Valley, The Aces, Sigrid, Ashe, Maude Latour, Raye, Self Esteem'],
+  ['Alternative', 'indie', 'Alvvays, Beach Bunny, Soccer Mommy, Snail Mail, Japanese Breakfast, Big Thief, Car Seat Headrest, Hippo Campus, Mt. Joy, The Backseat Lovers, Slowdive, Wet Leg, The Beths, Lucy Dacus, Julien Baker, Alex G, Wednesday, MJ Lenderman, Crumb, Real Estate, Beach Fossils, DIIV, Wild Nothing, Turnover, Hovvdy, Momma, Indigo De Souza, Black Country New Road, Geese, Surf Curse, Ritt Momney, Miniature Tigers, Good Kid, Dr. Dog, Whitney, Parcels'],
+  ['Alternative', 'alt hits', 'Fontaines D.C., The Last Dinner Party, Sam Fender, Inhaler, Bad Suns, COIN, Saint Motel, Joywave, Half Alive, Young the Giant, The Head and the Heart, Declan McKenna, Lovejoy, The Wombats, Circa Waves, Royel Otis, Spacey Jane, The Regrettes'],
+  ['Rock', 'heavy rock', 'Turnstile, IDLES, Spiritbox, Loathe, Knocked Loose, Bad Omens, Dayseeker, Thornhill, Fleshwater, Narrow Head, Superheaven, Militarie Gun, Scowl, Amyl and The Sniffers, Nothing More, Jinjer'],
+  ['Rock', 'pop punk', 'The Story So Far, Neck Deep, Knuckle Puck, Real Friends, State Champs, The Wonder Years, Hot Mulligan, Mom Jeans, Modern Baseball, Movements, Citizen, Tiny Moving Parts, Meet Me @ The Altar, Origami Angel, Joyce Manor, Jeff Rosenstock, PUP'],
+  ['Rock', 'classic rock', 'Rival Sons, Dirty Honey, Larkin Poe, The Sheepdogs, Blackberry Smoke, Goodbye June, Crown Lands, Greta Van Fleet, The Marcus King Band'],
+  ['Hip-Hop/Rap', 'main rap', 'Saba, Mick Jenkins, Smino, Noname, Isaiah Rashad, Reason, Lute, Cordae, Topaz Jones, Kenny Mason, Redveil, IDK, JID, Little Simz, Loyle Carner, Slowthai, Ab-Soul, Jay Rock'],
+  ['Hip-Hop/Rap', 'classic rap', 'Griselda, Westside Gunn, Conway the Machine, Benny The Butcher, Boldy James, Freddie Gibbs, billy woods, Earl Sweatshirt, MIKE, Mach-Hommy, Roc Marciano, Blu'],
+  ['Hip-Hop/Rap', 'women in rap', 'Rapsody, Flo Milli, Tierra Whack, Leikeli47, Baby Tate, BIA, Monaleo, Lola Brooke, Maiya The Don, KARRAHBOOO, Armani White'],
+  ['Hip-Hop/Rap', 'melodic rap', 'Aries, Brakence, Glaive, ericdoa, midwxst, Jean Dawson, Kevin Abstract, Baby Keem, Teezo Touchdown, Dro Kenji, Sematary'],
+  ['Trap', 'trap', 'Babyface Ray, Veeze, Larry June, Rio Da Yung OG, Icewear Vezzo, BabyTron, Peezy, Maxo Kream, Valee, Baby Smoove'],
+  ['R&B/Soul', 'new r&b', 'Snoh Aalegra, Lucky Daye, Ravyn Lenae, Ari Lennox, Mereba, Sabrina Claudio, Emotional Oranges, Kiana Lede, UMI, Orion Sun, Dijon, Mk.gee, Cleo Sol, Jorja Smith, Mahalia, Joyce Wrice, Alex Isley, Masego, Amber Mark, serpentwithfeet, RINI, Elmiene'],
+  ['R&B/Soul', 'classic r&b', 'Leon Bridges, Durand Jones & The Indications, Thee Sacred Souls, Black Pumas, Curtis Harding, Michael Kiwanuka, Lady Wray, Aaron Frazer, Allen Stone'],
+  ['Electronic', 'electronic', 'Bicep, Four Tet, Jamie xx, Overmono, Caribou, Floating Points, Rufus Du Sol, San Holo, Whethan, Jai Wolf, Chrome Sparks, Kasbo, Lane 8, Ben Bohmer, Barry Cant Swim, Tourist, Maribou State, Elderbrook, TOKiMONSTA, Shygirl'],
+  ['House', 'house', 'Chris Lake, Mall Grab, DJ Seinfeld, Ross From Friends, Folamour, LP Giobbi, Honey Dijon, Channel Tres, Jayda G, Sammy Virji, Interplanetary Criminal, Salute, Cloonee, Walker & Royce'],
+  ['Techno', 'techno', 'Nina Kraviz, Stephan Bodzin, Maceo Plex, Hannah Laing, I Hate Models, 999999999, Kobosil, Indira Paganotto, Sara Landry, Klangkuenstler'],
+  ['Dubstep', 'dubstep', 'Wooli, LSDREAM, Of The Trees, CloZee, Liquid Stranger, Peekaboo, Ganja White Night, Tape B, Ivy Lab, Alison Wonderland, Said The Sky, Dabin, Crankdat'],
+  ['Drum & Bass', 'drum and bass', 'Hybrid Minds, Kanine, Bou, Hedex, Sota, Etherwood, High Contrast, Friction, Culture Shock, 1991, Koven, Fox Stevenson, Feint, Goldie, SHY FX'],
+  ['Latin', 'latin', 'Bomba Estereo, Monsieur Perine, Helado Negro, Kali Uchis, Silvana Estrada, Los Bitchos, Omar Apollo, Paloma Mami, Ambar Lucid, Jesse Baez, Nathy Peluso, Ca7riel, Juana Molina, Girl Ultra, Buscabulla, The Marias'],
+  ['Folk', 'country', 'Charley Crockett, Colter Wall, Sierra Ferrell, Billy Strings, Zach Top, Margo Price, Orville Peck, Turnpike Troubadours, Whiskey Myers, 49 Winchester, Wyatt Flores, Kaitlin Butts, Flatland Cavalry, Sam Barber, Cody Jinks, Dylan Gossett, Nikki Lane, Molly Tuttle'],
+  ['Folk', 'folk', 'Gregory Alan Isakov, Caamp, The Paper Kites, Ben Howard, Iron & Wine, The Tallest Man on Earth, Watchhouse, Hollow Coves, The Oh Hellos, Trampled by Turtles, Adrianne Lenker, First Aid Kit, Searows, Penny and Sparrow, Field Medic, Angelo De Augustine, Shakey Graves'],
+  ['Acoustic', 'acoustic', 'JP Cooper, Matt Corby, Angus & Julia Stone, Roo Panes, Tom Rosenthal, Dermot Kennedy, Donovan Woods, Jeremy Zucker, Matt Maltese, Novo Amor, Patrick Droney, Tors, Henry Jamison, Old Sea Brigade'],
+  ['Funk', 'funk', 'Khruangbin; Lettuce; Cory Wong; The Fearless Flyers; Tank and the Bangas; Ezra Collective; Cory Henry; Lawrence; Jungle; L\'Imperatrice; Franc Moody; Ripe; Theo Katzman; Scary Pockets; Louis Cole; KNOWER; Galactic'],
+  ['Jazz', 'jazz', 'Kamasi Washington, Robert Glasper, Yussef Dayes, Alfa Mist, Nubya Garcia, GoGo Penguin, Snarky Puppy, Makaya McCraven, Hiromi, Cecile McLorin Salvant, Samara Joy, Mammal Hands, Kokoroko, Christian Scott, Tom Misch, DOMi & JD BECK, Butcher Brown'],
+  ['Lo-Fi', 'chill beats', 'Tomppabeats, Idealism, Saib, Philanthrope, bsd.u, Kupla, SwuM, eevee, Aso, Moods, FKJ, Kiefer, Jordan Rakei, Sweet Trip, Elijah Who, Mndsgn'],
+  ['Ambient', 'ambient', 'Hammock, Tim Hecker, Nils Frahm, Olafur Arnalds, Stars of the Lid, Grouper, Helios, Marconi Union, Loscil, Hania Rani, Julianna Barwick, A Winged Victory for the Sullen, Emancipator, Goldmund, Rival Consoles'],
+  ['Soundtrack', 'soundtrack', 'Joep Beving, Lambert, Max Richter, Johann Johannsson, Explosions in the Sky, This Will Destroy You, God Is an Astronaut, Mogwai, Sophie Hutchings, Dustin O\'Halloran, Balmorhea'],
+  ['Experimental', 'experimental', 'Black Midi, Jockstrap, Yves Tumor, SOPHIE, Oneohtrix Point Never, Xiu Xiu, Injury Reserve, clipping., Model/Actriz, Water From Your Eyes, Jane Remover, food house, Lightning Bolt, Eartheater, Mount Kimbie, Animal Collective, Machine Girl'],
+];
+const flat = l => l.flatMap(([g, sc, s]) => (s.includes(';') ? s.split(';') : s.replace('Tyler, the', 'Tyler\0the').split(',')).map(n => ({ g, sc, name: n.replace('\0', ', ').trim() }))); // a ";" list is for names that hold a comma; "Tyler, the Creator" is glued back by hand
+export const ARTISTS = flat(SCENES), MID = flat(MID_SCENES);

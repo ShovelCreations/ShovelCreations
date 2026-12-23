@@ -1,4 +1,4 @@
-// Pulls new small-artist music videos from YouTube (Data API v3, metadata only) and sends them to the Worker,
+// Pulls new small and mid-size artist (under 1M followers) music videos from YouTube (Data API v3, metadata only) and sends them to the Worker,
 // which scores them with sticky.js. Runs every 6h from .github/workflows/yt.yml. Quota: ~1,400 of 10,000 units per run.
 // Two ways in: genre search for brand-new uploads (100 units each), and new uploads from good channels found before (1 unit each).
 const KEY = process.env.YOUTUBE_API_KEY, GEMS = process.env.GEMS_KEY, BASE = process.env.BASE_URL || 'https://niche-app.zingerergie.workers.dev';
@@ -43,7 +43,7 @@ for (let i = 0; i < ids.length; i += 50) {
   for (const v of r.items || []) {
     const s = v.snippet || {}, st = v.status || {}, cd = v.contentDetails || {}, d = secs(cd.duration), views = +(v.statistics || {}).viewCount || 0;
     if (!st.embeddable || st.privacyStatus !== 'public' || s.liveBroadcastContent !== 'none' || s.categoryId !== '10' || st.madeForKids) continue;
-    if (d < 90 || d > 600 || views > 1e6 || BAD.test(s.title || '')) continue;
+    if (d < 90 || d > 600 || views > 1e7 || BAD.test(s.title || '')) continue;
     if (cd.regionRestriction && ((cd.regionRestriction.blocked || []).includes('US') || (cd.regionRestriction.allowed && !cd.regionRestriction.allowed.includes('US')))) continue;
     vids.push({ v, d, views });
   }
@@ -54,7 +54,7 @@ for (let i = 0; i < chIds.length; i += 50) {
   const r = await yt('channels', { part: 'statistics', id: chIds.slice(i, i + 50).join(','), maxResults: '50' });
   for (const c of r.items || []) if (!c.statistics.hiddenSubscriberCount) subs[c.id] = +c.statistics.subscriberCount || 0;
 }
-const rows = vids.filter(x => subs[x.v.snippet.channelId] != null && subs[x.v.snippet.channelId] <= 1e5).map(({ v, d, views }) => ({
+const rows = vids.filter(x => subs[x.v.snippet.channelId] != null && subs[x.v.snippet.channelId] <= 1e6).map(({ v, d, views }) => ({
   vid: v.id, t: v.snippet.title, ch: v.snippet.channelId, cn: v.snippet.channelTitle.replace(/ - Topic$/, ''), g: want.get(v.id), d, views,
   likes: +v.statistics.likeCount || 0, comments: +v.statistics.commentCount || 0, subs: subs[v.snippet.channelId],
   days: (now - Date.parse(v.snippet.publishedAt)) / DAY, pub: Date.parse(v.snippet.publishedAt) }));

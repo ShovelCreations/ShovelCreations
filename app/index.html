@@ -20,7 +20,7 @@ w.__rot=r;['catchy','party','chill'].forEach(function(s){go('/api/m/gems?sort='+
 if(!h)return;go(h.recs+r);if(h.hits)go(h.hits+r);h.urls.forEach(go);if(h.seeds.length)go('/api/m/radio/'+h.seeds[r%Math.min(5,h.seeds.length)])}catch(e){}})();
 </script>
 <link rel="stylesheet" href="/app/app.css">
-<link rel="modulepreload" href="/app/app.js"><link rel="modulepreload" href="/app/core.js"><link rel="modulepreload" href="/app/yt.js">
+<link rel="modulepreload" href="/app/app.js"><link rel="modulepreload" href="/app/core.js"><link rel="modulepreload" href="/app/moves.js"><link rel="modulepreload" href="/app/yt.js">
 <script>try{var t=localStorage.getItem('niche:theme')||'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):t}catch(e){}</script>
 </head>
 <body>

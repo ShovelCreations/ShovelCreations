@@ -27,6 +27,7 @@ export const normList = arr => {
   return out;
 };
 // the niche rule: no artist over 100k followers, no song over 1M plays, in any discovery feed or the gems catalog
+export const MID = { followers: 1e6, plays: 1e7 }; // YouTube finds: small and mid-size artists
 export const NICHE = { followers: 100000, plays: 1000000 };
 export const isNiche = t => !!t && (t.p || 0) <= NICHE.plays && (t.f || 0) <= NICHE.followers;
 export const nicheList = arr => normList(arr).filter(isNiche);
@@ -45,14 +46,6 @@ export function mixRadio(seed, pools, max = 40) {
     out.push(t);
   }
   return out;
-}
-
-// parse "Artist - Title" lines (pasted list import)
-export function parseLines(text, max = 100) {
-  return String(text || '').split(/\r?\n/).map(l => l.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).slice(0, max).map(l => {
-    const m = l.split(/\s+[-–—]\s+/);
-    return m.length >= 2 ? { a: m[0].trim(), t: m.slice(1).join(' - ').trim() } : { a: '', t: l };
-  });
 }
 
 export async function audius(path, params = {}) {

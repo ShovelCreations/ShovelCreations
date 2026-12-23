@@ -29,10 +29,6 @@ test('mixRadio: seed first, no repeats, max 3 per artist, best matches first', (
   assert.equal(out[1].id, 'g');
   assert.equal(out[out.length - 1].id, 'o');
 });
-test('parseLines', () => {
-  assert.deepEqual(M.parseLines('1. Daft Punk - One More Time\nJust a title\n\n  Bon Iver – Holocene '), [{ a: 'Daft Punk', t: 'One More Time' }, { a: '', t: 'Just a title' }, { a: 'Bon Iver', t: 'Holocene' }]);
-  assert.equal(M.parseLines('a\n'.repeat(300), 40).length, 40);
-});
 test('artUrl rejects odd URLs', () => {
   assert.equal(M.artUrl({ '480x480': 'http://n1/content/abc/480x480.jpg' }), '');
   assert.equal(M.artUrl({ '480x480': 'https://evil.com/x.jpg' }), '');

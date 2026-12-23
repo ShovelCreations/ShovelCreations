@@ -1,6 +1,7 @@
 # TODO
 
 ## Now
+- NOT LIVE, not committed (2026-12-22): playlist import/export (moves.js, app/moves.js), mid-size artists under 1M (LIST=mid in hits.mjs, Rising artists row). Passed locally. To ship: create the empty `imp` table in remote D1 (schema.sql), deploy the preview, commit, run hits.yml, then e2e with BASE_URL=preview + try Spotify and YouTube links, watch for 1102s.
 - Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 - yt.yml pulls new small-channel YouTube music every 6h (YOUTUBE_API_KEY + GEMS_KEY secrets, ~1k quota units/run); 180 songs on 2026-12-12. Sticky score = sticky.js (likes/talk/reach/pace + in-app plays). Watch for junk titles; extend BAD in scripts/yt/pull.mjs.

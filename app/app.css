@@ -180,7 +180,7 @@ a.card{display:block;color:inherit;text-decoration:none}
 .tr:hover{background:var(--bg2)}
 .tr .n{color:var(--tx2);text-align:center;font-variant-numeric:tabular-nums}
 .tr img{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--bg3)}
-.tr .tt{min-width:0}
+.tr .tt{min-width:0;width:auto;max-width:none;margin:0;text-align:left}
 .tr .tt b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .tr .tt small{display:block;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr.cur .tt b{color:var(--acc)}
@@ -296,6 +296,13 @@ img[src*="ytimg.com"][src*="hqdefault"]{object-view-box:inset(12.5% 21.875%)}
 @media (max-width:700px){#yt-box{bottom:140px;right:8px}}
 .lib-item .round{border-radius:50%}
 .lib-h{margin:22px 0 8px;font-size:18px}
+.miss{list-style:none;margin:0 0 14px;padding:0}
+.miss li{padding:8px 2px;border-bottom:1px solid var(--line);color:var(--tx2)}
+.miss b{font-weight:600}
+.miss small,.sheet-card .opt small{display:block;font-weight:400;font-size:13px}
+#imp .actions{display:flex;gap:10px;flex-wrap:wrap}
+.imp-tip{font-size:13px;margin:-4px 0 12px}
+a.btn,a.opt{text-decoration:none}
 .oops .btn{margin-top:12px}
 #ar-follow{min-width:104px}
 .np-info dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:10px 0}

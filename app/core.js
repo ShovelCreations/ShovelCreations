@@ -274,7 +274,7 @@ export function hitsUrl(d, r) {
 }
 // how much of the mix is known songs: starts at 3 in 4, then follows what this listener plays, likes and skips
 export function hitShare(d) {
-  let y = 6, n = 8; const add = (t, x) => { n += x; if ((t.yt || /^yt/.test(t.id || '')) && !(t.f > 0 && t.f <= 1e5)) y += x; }; // small YouTube channels are finds, not hits
+  let y = 6, n = 8; const add = (t, x) => { n += x; if ((t.yt || /^yt/.test(t.id || '')) && !(t.f > 0 && t.f <= 1e6)) y += x; }; // small and mid-size YouTube channels are finds, not hits
   for (const t of d.likes || []) add(t, 1);
   for (const [id, p] of Object.entries(d.plays || {})) add({ id }, Math.min(3, p.n) / 2);
   for (const [id, s] of Object.entries(d.skips || {})) { n += s.n / 2; if (!/^yt/.test(id)) y += s.n / 2; }

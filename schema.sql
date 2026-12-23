@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS evu(uid TEXT, id TEXT, k TEXT, PRIMARY KEY(uid, id, k
 -- older DBs (2026-12-10): ALTER TABLE gems ADD COLUMN sticky REAL;
 -- known hits for new listeners (scripts/yt/hits.mjs, daily): an = artist name key, sc = scene, q = lowercase "artist title" for search
 CREATE TABLE IF NOT EXISTS hits(id TEXT PRIMARY KEY, ch TEXT, an TEXT, sc TEXT, genre TEXT, j TEXT, score REAL, q TEXT, t INTEGER);
+-- playlist import (moves.js): 'ch|artist' = channel + its top videos, 'units|day' = YouTube quota used that day
+CREATE TABLE IF NOT EXISTS imp(k TEXT PRIMARY KEY, j TEXT, t INTEGER) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS hits_genre ON hits(genre, score);
 CREATE INDEX IF NOT EXISTS hits_sc ON hits(sc, score);
 CREATE INDEX IF NOT EXISTS hits_an ON hits(an, score);

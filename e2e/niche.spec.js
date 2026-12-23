@@ -436,6 +436,48 @@ test('Use my YouTube: likes and channels become the mix, the pass is not kept', 
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('move playlists: import a list, a file and an Apple Music link, then export', async ({ page }, info) => {
+  test.setTimeout(240000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e)));
+  const shot = n => page.screenshot({ path: `test-results/${info.project.name}-${n}.png` });
+  await join(page, info, 'm');
+  await page.click('#ob-import');
+  await page.fill('textarea[name=text]', "Drake - God's Plan\nSZA - Kill Bill\nNobody Zzqx - Not A Real Song 99");
+  await page.click('#imp-go');
+  await expect(page.locator('#imp-res h2').first()).toHaveText('Found 2 of 3 songs');
+  await expect(page.locator('#imp-res .miss li')).toHaveCount(1);
+  await page.fill('#imp-name', 'My list'); await shot('import');
+  await page.click('#imp-save');
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+  // artists with under 1M followers get their own row
+  await expect(page.locator('#h-mid h2')).toHaveText('Rising artists');
+  await page.locator('#h-mid').scrollIntoViewIfNeeded(); await page.waitForTimeout(1200); await shot('rising');
+  // the saved playlist: the lost song stays listed, and can be looked up again
+  await page.goto('/app/#/library'); await page.locator('.lib-item', { hasText: 'My list' }).click();
+  await expect(page.locator('#pl-miss')).toContainText('Not A Real Song 99');
+  await page.click('#miss-again'); await expect(page.locator('#toast')).toContainText('No new songs found');
+  // out: a file, a copied list, YouTube
+  await page.click('#pl-export');
+  await expect(page.locator('[data-yt]')).toHaveAttribute('href', /youtube[.]com\/watch_videos[?]video_ids=/); await shot('export');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ex-csv')]);
+  expect(dl.suggestedFilename()).toBe('My list.csv'); const csv = require('fs').readFileSync(await dl.path());
+  expect(csv.toString()).toContain('Kill Bill'); await page.click('[data-close]');
+  // our own file comes back in
+  await page.goto('/app/#/library'); await page.click('#lib-import');
+  await page.setInputFiles('#imp-file', { name: 'My_list.csv', mimeType: 'text/csv', buffer: csv });
+  await expect(page.locator('#imp-res h2').first()).toHaveText(/Found 2 of [23] songs/);
+  // a real public playlist link
+  await page.fill('textarea[name=text]', 'https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb');
+  await page.click('#imp-go');
+  await expect(page.locator('#imp-name')).toHaveValue(/Today.s Hits/, { timeout: 90000 });
+  await expect(page.locator('#imp-res h2').first()).toHaveText(/Found [0-9]+ of 50 songs/);
+  console.log(await page.locator('#imp-res h2').first().textContent());
+  await shot('import-apple');
+  await page.fill('textarea[name=text]', 'https://example.com/playlist/1'); await page.click('#imp-go');
+  await expect(page.locator('#imp #ferr')).toContainText('Paste a playlist link from Spotify');
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
 test('Dig or Toss: opens from Home, silent swipes, animation stays with reduced motion', async ({ page }, info) => {
   const sfx = []; page.on('request', r => { if (/\/sfx\//.test(r.url())) sfx.push(r.url()); });
   await page.emulateMedia({ reducedMotion: 'reduce' });

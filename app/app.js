@@ -1,6 +1,7 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
 import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, hitsFirst, cleanFinds, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
 import { YtAudio } from './yt.js';
+import { isLink, linkKind, parseSongs, fileText, toText, toCsv, ytLinks } from './moves.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -44,7 +45,7 @@ async function getTracks(path) {
 }
 
 // ---------- state ----------
-const S = { cfg: { google: '', imports: {}, mail: 'off' }, user: null, data: emptyData(), ver: 0, lists: {} };
+const S = { cfg: { google: '', mail: 'off' }, user: null, data: emptyData(), ver: 0, lists: {} };
 const Q = new Queue();
 // one player facade over two backends: Audius <audio> and the official YouTube IFrame player
 const el = $('#audio'), yt = new YtAudio($('#yt-box'));
@@ -161,9 +162,9 @@ function route() {
   }
   if (name === 'welcome' || (!S.data.onboarded && !['p', 'settings'].includes(name))) return onboard();
   show('shell'); closeNp(); stopToss();
-  $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist'].includes(name) ? 'library' : name || 'home')));
+  $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist', 'import'].includes(name) ? 'library' : name || 'home')));
   const main = $('#main'); main.scrollTop = 0;
-  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig, toss: viewToss, get: viewGet };
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig, import: viewImport, toss: viewToss, get: viewGet };
   (views[name] || viewHome)(main, arg);
   renderSidePl();
   paint();
@@ -265,12 +266,12 @@ async function doVerify(tok) {
 function onboard(step = 'start', ctx = {}) {
   show('onboard'); const el = $('#onboard');
   const name = esc((S.user.name || '').split(' ')[0]);
-  const finish = async (extra = {}) => { Object.assign(S.data, extra, { onboarded: true }); save(); await sync(); location.hash = '#/home'; };
+  const finish = async (extra = {}) => { Object.assign(S.data, extra, { onboarded: true }); save(); await sync(); el.innerHTML = ''; location.hash = '#/home'; };
   if (step === 'start') {
     el.innerHTML = `<div class="ob-wrap"><div class="brand"><span class="logo-mark"></span><span>Niche</span></div>
       <h1>Hi${name ? ' ' + name : ''}! Let's fill your Home.</h1><p class="muted">Show us what you love. Your mix starts with songs you know, then we dig up new ones.</p>
       <div class="ob-choices">${S.cfg.google ? `<button class="ob-choice" id="ob-yt">${I('play')}<b>Use my YouTube</b><span class="muted">We read your liked songs and channels once, to learn your taste.</span></button>` : ''}
-      <button class="ob-choice" id="ob-artists">${I('heart')}<b>Pick artists you love</b><span class="muted">Tap a few faces. Takes 10 seconds.</span></button><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">${S.cfg.imports.spotify || S.cfg.imports.youtube ? 'From ' + [S.cfg.imports.spotify && 'Spotify', S.cfg.imports.youtube && 'YouTube'].filter(Boolean).join(', ') + ', or a list of songs.' : 'Paste a list of songs you love.'}</span></button>
+      <button class="ob-choice" id="ob-artists">${I('heart')}<b>Pick artists you love</b><span class="muted">Tap a few faces. Takes 10 seconds.</span></button><button class="ob-choice" id="ob-import">${I('import')}<b>Import a playlist</b><span class="muted">From Spotify, Apple Music, YouTube Music, or a list of songs.</span></button>
       <button class="ob-choice" id="ob-genres">${I('spark')}<b>Take the taste test</b><span class="muted">Pick a few styles, then dig it or toss it on 10 short clips.</span></button></div>
       <p><button class="link" id="ob-skip">Skip for now</button></p></div>`;
     $('#ob-import').onclick = () => onboard('import'); $('#ob-genres').onclick = () => onboard('genres');
@@ -360,32 +361,14 @@ function onboard(step = 'start', ctx = {}) {
       $('#tt-love').disabled = $('#tt-pass').disabled = false; show();
     }).catch(e => oops($('#tt-card'), e, () => onboard()));
   } else if (step === 'import') {
-    const im = S.cfg.imports || {}, kind = im[ctx.kind] ? ctx.kind : im.spotify ? 'spotify' : im.youtube ? 'youtube' : 'text';
-    const tab = (k, label) => k === 'text' || im[k] ? `<button class="chip" aria-pressed="${kind === k}" data-k="${k}">${label}</button>` : '';
-    const off = k => !im[k] ? `<p class="banner"><span>${k === 'spotify' ? 'Spotify' : 'YouTube'} import isn't switched on yet. Paste your song list instead.</span></p>` : '';
-    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Import a playlist</h1>
-      <p class="muted">We find each song on Niche.</p>
-      ${im.spotify || im.youtube ? `<div class="genres">${im.spotify ? tab('spotify', 'Spotify') : ''}${im.youtube ? tab('youtube', 'YouTube') : ''}${tab('text', 'Paste a list')}</div>` : ''}
-      <form id="f" style="max-width:560px">${kind === 'text' ? `<label class="field"><span>One song per line: Artist - Title</span><textarea name="text" required placeholder="Artist - Song title"></textarea></label>`
-        : `${off(kind)}<label class="field"><span>${kind === 'spotify' ? 'Spotify' : 'YouTube'} playlist link</span><input name="url" type="url" required ${im[kind] ? '' : 'disabled'} placeholder="https://"></label>`}
-      <div class="err" id="ferr"></div><button class="btn" id="imp-go" ${kind !== 'text' && !im[kind] ? 'disabled' : ''}>Import</button></form><div id="imp-res"></div></div>`;
+    el.innerHTML = `<div class="ob-wrap"><button class="ib" id="ob-back" aria-label="Back">${I('down')}</button><h1>Import a playlist</h1><div id="imp"></div></div>`;
     $('#ob-back').style.transform = 'rotate(90deg)'; $('#ob-back').onclick = () => onboard();
-    $$('[data-k]', el).forEach(b => b.onclick = () => onboard('import', { kind: b.dataset.k }));
-    $('#f').onsubmit = async e => {
-      e.preventDefault(); const b = $('#imp-go'); b.disabled = true; b.textContent = 'Finding songs...'; $('#ferr').textContent = '';
-      try {
-        const r = await api('/api/import', { method: 'POST', body: kind === 'text' ? { kind, text: e.target.text.value } : { kind, url: e.target.url.value } });
-        if (!r.tracks.length) throw new Error(`We couldn't find those ${r.asked} songs on Niche. Try genres instead.`);
-        $('#imp-res').innerHTML = `<div class="row" style="margin-top:22px"><h2>Found ${r.tracks.length} of ${r.asked} songs</h2><div class="tracks">${r.tracks.map((t, i) => trRow(t, i, { noMenu: true })).join('')}</div></div>
-          <div class="ob-bar"><button class="btn" id="imp-save">Save playlist and continue</button></div>`;
-        $('#imp-save').onclick = () => { const now = Date.now(); S.data.playlists.push({ id: newId(), name: r.name || 'Imported', desc: 'Imported playlist', tracks: r.tracks.map(slim), created: now, t: now });
-          api('/api/m/hit-artists').then(j => j.artists || []).catch(() => []).then(known => { // the famous artists in the list teach the mix too
-            const has = new Set(r.tracks.map(t => nameKey(cleanSong(t.t, t.a).a))), s = known.filter(a => has.has(a.an)).map(a => seedOf(a, 2)); addSeeds(S.data, s);
-            const gs = topGenres([...r.tracks, ...s], 4); finish(gs.length ? { genres: gs } : {});
-          }); };
-        b.textContent = 'Import again'; b.disabled = false;
-      } catch (er) { $('#ferr').textContent = er.message; b.textContent = 'Import'; b.disabled = false; }
-    };
+    importBox($('#imp'), 'Save playlist and continue', p => {
+      api('/api/m/hit-artists').then(j => j.artists || []).catch(() => []).then(known => { // the famous artists in the list teach the mix too
+        const has = new Set(p.tracks.map(t => nameKey(cleanSong(t.t, t.a).a))), s = known.filter(a => has.has(a.an)).map(a => seedOf(a, 2)); addSeeds(S.data, s);
+        const gs = topGenres([...p.tracks, ...s], 4); finish(gs.length ? { genres: gs } : {});
+      });
+    });
   }
   paint(el);
 }
@@ -461,7 +444,7 @@ function viewHome(main) {
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}${getBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-more"></div><div id="h-hits"></div>${tossCta}<div id="h-new"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-more"></div><div id="h-hits"></div>${tossCta}<div id="h-new"></div><div id="h-mid"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   const gx = $('#get-x', main); if (gx) gx.onclick = () => { localStorage.setItem('niche:getx', '1'); gx.parentElement.remove(); };
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
@@ -501,6 +484,7 @@ function viewHome(main) {
   if (g[0]) getTracks('/api/m/jamendo?genre=' + encodeURIComponent(g[0]) + '&r=' + ROT).then(ts => { S.lists.jm = ts; if (ts.length >= 3) put('h-jm', cardRow(`Free ${g[0]} from Jamendo`, ts, 'jm')); }).catch(() => {});
   getTracks('/api/m/yt?genre=' + encodeURIComponent(g[0] || '') + '&r=' + ROT).then(ts => ts.length >= 3 || !g[0] ? ts : getTracks('/api/m/yt?r=' + ROT))
     .then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 4 }); S.lists.yt = l; if (l.length >= 3) put('h-yt', cardRow('Catchy new finds on YouTube', l, 'yt')); }).catch(() => {});
+  getTracks('/api/m/mid?g=' + encodeURIComponent(g.slice(0, 4).join(',')) + '&r=' + ROT).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: .6 }); S.lists.mid = l; if (l.length >= 4) put('h-mid', cardRow('Rising artists', l, 'mid')); }).catch(() => {}); // under 1M followers
   getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending now', ts, 'trend', '#/genre/')); }).catch(() => {});
   for (const [k, sort] of [['gems', 'catchy'], ['party', 'party'], ['chill', 'chill']]) {
     getTracks('/api/m/gems?sort=' + sort).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 6 }); S.lists[k] = l; put('h-' + k, cardRow(GEMS[sort].title, l, k, '#/gems/' + sort)); }).catch(() => {});
@@ -693,7 +677,7 @@ function viewArtist(main, aid) {
     const name = (ar && ar.name) || (ts[0] ? ts[0].a : 'Artist'), fol = isFollowing(S.data, aid);
     const btn = `<button class="btn${fol ? ' ghost' : ''}" id="ar-follow" aria-pressed="${fol}">${fol ? 'Following' : 'Follow'}</button>`;
     const stats = ar && !ar.big ? `<div class="artist-stats" id="ar-stats"><span class="chip">${num(ar.f)} follower${ar.f === 1 ? '' : 's'}</span><span class="chip">${num(plays)} plays</span>${ar.loc ? `<span class="chip">${esc(ar.loc)}</span>` : ''}${ar.f < 1000 ? '<span class="chip early" id="ar-early">You found them early</span>' : ''}</div>` : '';
-    listView(main, { title: name, sub: ar && !ar.big && ar.f <= 100000 ? 'Small artist' : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: btn + stats });
+    listView(main, { title: name, sub: ar && !ar.big && ar.f <= 1e6 ? (ar.f <= 1e5 ? 'Small artist' : 'Mid-size artist') : 'Artist', tracks: ts, ctx: 'artist:' + aid, actions: btn + stats });
     $('#ar-follow', main).onclick = e => {
       const on = toggleFollow(S.data, { id: aid, a: name, art: (ts[0] || {}).art }), b = e.currentTarget; save();
       b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('ghost', on); b.setAttribute('aria-pressed', on);
@@ -709,7 +693,7 @@ function viewRadio(main, id) {
 }
 function viewLibrary(main) {
   const pl = S.data.playlists;
-  main.innerHTML = `<div class="view-h"><h1>Your library</h1><button class="btn" id="new-pl">${I('plus')}New playlist</button></div>
+  main.innerHTML = `<div class="view-h"><h1>Your library</h1><div class="actions"><a class="btn ghost" id="lib-import" href="#/import">${I('import')}Import</a><button class="btn" id="new-pl">${I('plus')}New playlist</button></div></div>
     <div class="lib-list"><a class="lib-item" href="#/liked"><div class="ph">${I('heart', true)}</div><span><b>Liked songs</b><small>${songs(S.data.likes.length)}</small></span></a>
     <a class="lib-item" href="#/recent"><div class="ph" style="background:linear-gradient(135deg,#3d8bff,#7a2bff)!important">${I('clock')}</div><span><b>Recently played</b><small>${songs(S.data.recent.length)}</small></span></a>
     ${pl.map(p => `<a class="lib-item" href="#/playlist/${p.id}">${art(p.tracks[0])}<span><b>${esc(p.name)}</b><small>Playlist · ${songs(p.tracks.length)}</small></span></a>`).join('')}</div>
@@ -720,7 +704,7 @@ const plById = id => S.data.playlists.find(p => p.id === id);
 function viewPlaylist(main, id) {
   const p = plById(id); if (!p) { main.innerHTML = '<p class="empty">This playlist is gone. <a class="link" href="#/library">Back to library</a></p>'; return; }
   listView(main, { title: p.name, sub: p.desc || 'Playlist', tracks: p.tracks, ctx: 'pl:' + id, empty: 'Add songs with the ⋯ menu or "Add to playlist" in the player.',
-    actions: `<button class="ib" id="pl-share" aria-label="Share playlist">${I('share')}</button><button class="ib" id="pl-edit" aria-label="Edit playlist">${I('edit')}</button><button class="ib" id="pl-del" aria-label="Delete playlist">${I('trash')}</button>`,
+    actions: `${p.tracks.length ? `<button class="ib" id="pl-export" aria-label="Move playlist to another app">${I('get')}</button>` : ''}<button class="ib" id="pl-share" aria-label="Share playlist">${I('share')}</button><button class="ib" id="pl-edit" aria-label="Edit playlist">${I('edit')}</button><button class="ib" id="pl-del" aria-label="Delete playlist">${I('trash')}</button>`,
     extra: i => [
       ['up', 'Move up', () => { moveItem(p.tracks, i, i - 1); p.t = Date.now(); save(); route(); }],
       ['down', 'Move down', () => { moveItem(p.tracks, i, i + 1); p.t = Date.now(); save(); route(); }],
@@ -728,6 +712,83 @@ function viewPlaylist(main, id) {
   $('#pl-edit', main).onclick = () => editPlaylist(p);
   $('#pl-del', main).onclick = () => confirmSheet(`Delete "${p.name}"?`, 'Delete', () => { S.data.playlists = S.data.playlists.filter(x => x.id !== p.id); S.data.deleted = { ...(S.data.deleted || {}), [p.id]: Date.now() }; save(); toast('Playlist deleted'); location.hash = '#/library'; });
   $('#pl-share', main).onclick = () => sharePlaylist(p);
+  if (p.tracks.length) $('#pl-export', main).onclick = () => exportSheet(p);
+  if ((p.miss || []).length) {
+    main.insertAdjacentHTML('beforeend', `<section id="pl-miss"><h2 class="lib-h">Not on Niche yet (${p.miss.length})</h2><ul class="miss">${missRows(p.miss)}</ul><button class="chip" id="miss-again">Look again</button></section>`);
+    $('#miss-again', main).onclick = async e => {
+      const b = e.target; b.disabled = true;
+      try {
+        const want = p.miss, got = await findSongs(want, n => { b.textContent = `Looking... ${n} of ${want.length}`; });
+        const add = got.filter(Boolean); add.forEach(t => addToPlaylist(p, t)); p.miss = want.filter((x, i) => !got[i]); p.t = Date.now(); save();
+        toast(add.length ? `Found ${songs(add.length)}` : 'No new songs found'); if (b.isConnected) route();
+      } catch (er) { toast(er.message); b.disabled = false; b.textContent = 'Look again'; }
+    };
+  }
+}
+// ---------- playlists in and out ----------
+const missRows = l => l.map(x => `<li><b>${esc(x.t)}</b>${x.a ? `<small>${esc(x.a)}</small>` : ''}</li>`).join('');
+// names -> songs, 6 per call and 3 calls at once. Answer has one track or null per name.
+async function findSongs(items, step) {
+  const out = Array(items.length).fill(null); let next = 0, done = 0, bad = 0;
+  const work = async () => {
+    while (next < items.length) {
+      const i = next, part = items.slice(i, i + 6); next += 6; let r = null;
+      for (let n = 0; n < 2 && !r; n++) r = await api('/api/import/find', { method: 'POST', body: { items: part } }).catch(() => null);
+      if (r) r.tracks.forEach((t, k) => { out[i + k] = t; }); else bad += part.length;
+      done += part.length; step(done);
+    }
+  };
+  step(0); await Promise.all([work(), work(), work()]);
+  if (bad === items.length) throw new Error("Couldn't look for songs right now. Try again.");
+  return out;
+}
+function importBox(el, saveText, saved) {
+  el.innerHTML = `<form id="f" style="max-width:560px"><label class="field"><span>Paste a playlist link, or one song per line</span><textarea name="text" placeholder="https://open.spotify.com/playlist/...&#10;or&#10;Artist - Song title"></textarea></label>
+    <p class="muted imp-tip">Works with Spotify, Apple Music and YouTube Music. The playlist must be public.</p>
+    <div class="err" id="ferr"></div><div class="actions"><button class="btn" id="imp-go">Import</button><button type="button" class="btn ghost" id="imp-pick">Choose a file</button><input type="file" id="imp-file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></div></form><div id="imp-res"></div>`;
+  const f = $('#f', el), go = $('#imp-go', el), err = $('#ferr', el), res = $('#imp-res', el);
+  const run = async (text, name) => {
+    if (go.disabled) return;
+    go.disabled = true; go.textContent = 'Reading...'; err.textContent = ''; res.innerHTML = '';
+    try {
+      let r;
+      if (isLink(text)) { if (!(linkKind(text) || {}).kind) throw new Error('Paste a playlist link from Spotify, Apple Music or YouTube Music.'); r = await api('/api/import', { method: 'POST', body: { url: text.trim() } }); }
+      else { const items = parseSongs(text); if (!items.length) throw new Error('Paste a link, or one song per line.'); r = { name: name || 'My imported songs', items, total: items.length }; }
+      const got = await findSongs(r.items, n => { go.textContent = `Finding songs... ${n} of ${r.items.length}`; });
+      if (!el.isConnected) return;
+      const seen = new Set(), tracks = got.filter(t => t && !seen.has(t.id) && seen.add(t.id)), miss = r.items.filter((x, i) => !got[i]).map(x => ({ t: x.t, a: x.a }));
+      if (!tracks.length) throw new Error(`We couldn't find ${r.items.length === 1 ? 'that song' : `those ${r.items.length} songs`} on Niche.`);
+      const short = r.total > r.items.length ? `<p class="banner"><span>${r.from === 'spotify' ? `Spotify only shows us the first ${r.items.length} of ${r.total} songs. To get them all, save the playlist as a file at <a class="link" href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a>, then tap Choose a file.` : `We read the first ${r.items.length} of ${r.total} songs.`}</span></p>` : '';
+      res.innerHTML = `<div class="row" style="margin-top:22px"><h2>Found ${tracks.length} of ${r.items.length} songs</h2>${short}<label class="field" style="max-width:560px"><span>Playlist name</span><input id="imp-name" maxlength="80" value="${esc(r.name || 'Imported playlist')}"></label><div class="tracks">${tracks.map((t, i) => trRow(t, i, { noMenu: true })).join('')}</div>
+        ${miss.length ? `<h2 class="lib-h">Not on Niche yet (${miss.length})</h2><ul class="miss">${missRows(miss)}</ul>` : ''}</div><div class="ob-bar"><button class="btn" id="imp-save">${saveText}</button></div>`;
+      bindTracks(res, tracks, 'import'); paint(res);
+      $('#imp-save', res).onclick = e => {
+        e.target.disabled = true; const now = Date.now(), p = { id: newId(), name: $('#imp-name', res).value.trim() || 'Imported playlist', desc: 'Imported playlist', tracks: tracks.map(slim), ...(miss.length ? { miss } : {}), created: now, t: now };
+        S.data.playlists.push(p); save(); saved(p, tracks);
+      };
+      go.textContent = 'Import again';
+    } catch (er) { err.textContent = er.message; go.textContent = 'Import'; }
+    go.disabled = false;
+  };
+  f.onsubmit = e => { e.preventDefault(); run(f.text.value); };
+  $('#imp-pick', el).onclick = () => $('#imp-file', el).click();
+  $('#imp-file', el).onchange = async e => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; if (x.size > 3e6) { err.textContent = 'That file is too big.'; return; } run(fileText(await x.arrayBuffer()), x.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 80)); };
+}
+function viewImport(main) {
+  main.innerHTML = '<div class="view-h"><h1>Import a playlist</h1></div><div id="imp"></div>';
+  importBox($('#imp', main), 'Save playlist', p => { toast('Playlist saved'); location.hash = '#/playlist/' + p.id; });
+}
+function exportSheet(p) {
+  const y = ytLinks(p), all = p.tracks.length;
+  openSheet(`<h3>Move "${esc(p.name)}"</h3>
+    ${y.links.map((u, i) => `<a class="opt" data-yt href="${u}" target="_blank" rel="noopener">${I('play')}<span>Play it on YouTube${y.links.length > 1 ? ` (part ${i + 1})` : ''}<small class="muted">${y.n < all ? `${y.n} of ${all} songs are on YouTube` : 'Opens as one list'}</small></span></a>`).join('')}
+    <button class="opt" id="ex-csv">${I('get')}<span>Download song list<small class="muted">A file that other music apps can read</small></span></button>
+    <button class="opt" id="ex-copy">${I('list')}<span>Copy song list</span></button>
+    <a class="opt" id="ex-tmm" href="https://www.tunemymusic.com/transfer" target="_blank" rel="noopener">${I('share')}<span>Spotify, Apple Music or YouTube Music<small class="muted">Copy the list, open TuneMyMusic, and paste it there. It's a free outside site.</small></span></a>
+    <div class="sheet-actions"><button class="btn ghost" data-close>Close</button></div>`);
+  const copy = async () => { try { await navigator.clipboard.writeText(toText(p)); toast('Song list copied'); } catch { toast("Couldn't copy. Download the file instead."); } };
+  $('#ex-copy').onclick = copy; $('#ex-tmm').addEventListener('click', copy);
+  $('#ex-csv').onclick = () => { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([toCsv(p)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = (p.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'playlist') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
 }
 async function sharePlaylist(p) {
   try {
@@ -805,7 +866,7 @@ function confirmSheet(msg, yes, fn) {
 function editPlaylist(p, addTrack) {
   openSheet(`<h3>${p ? 'Edit playlist' : 'New playlist'}</h3><form id="pe"><label class="field"><span>Name</span><input name="name" maxlength="80" required value="${esc(p ? p.name : `My playlist #${S.data.playlists.length + 1}`)}"></label>
     <label class="field"><span>Description</span><input name="desc" maxlength="300" value="${esc(p ? p.desc || '' : '')}" placeholder="Optional"></label>
-    <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="pe-save">${p ? 'Save' : 'Create'}</button></div></form>`);
+    ${p || addTrack ? '' : '<p class="muted">Have one already? <a class="link" href="#/import">Import it</a></p>'}<div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="pe-save">${p ? 'Save' : 'Create'}</button></div></form>`);
   $('#pe').onsubmit = e => {
     e.preventDefault(); const f = e.target, now = Date.now();
     if (p) { p.name = f.name.value.trim() || p.name; p.desc = f.desc.value.trim(); p.t = now; save(); closeSheet(); route(); return; }

@@ -1,15 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nameKey, cleanSong, topicGenre, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, hitsFirst, cleanFinds, emptyData, taste, recsQuery, rankRecs } from '../app/core.js';
-import { hitRadio, plain } from '../hits.js';
-import { ARTISTS } from '../scripts/yt/artists.mjs';
+import { hitRadio, loadHits, midList, plain } from '../hits.js';
+import { ARTISTS, MID } from '../scripts/yt/artists.mjs';
 
 const CH = 'UC' + 'a'.repeat(22), drake = { an: 'drake', name: 'Drake', g: 'Hip-Hop/Rap', sc: 'rap', ch: CH }, sza = { an: 'sza', name: 'SZA', g: 'R&B/Soul', sc: 'rnb', ch: 'UC' + 'b'.repeat(22) };
 const tr = (id, o = {}) => ({ id, t: id, a: 'A' + id, aid: 'a' + id, g: 'Pop', m: '', tags: [], ...o });
 
 test('artist names match across spellings', () => {
   assert.equal(nameKey('Beyoncé'), nameKey('BeyonceVEVO')); assert.equal(nameKey('A$AP Rocky'), nameKey('ASAP Rocky - Topic'));
-  assert.equal(new Set(ARTISTS.map(a => nameKey(a.name))).size, ARTISTS.length, 'an artist is listed twice');
+  const all = [...ARTISTS, ...MID].map(a => nameKey(a.name)); assert.deepEqual(all.filter((n, i) => all.indexOf(n) !== i), [], 'an artist is listed twice');
+  const scenes = new Set(ARTISTS.map(a => a.g + '|' + a.sc)); assert.deepEqual([...new Set(MID.map(a => a.g + '|' + a.sc))].filter(s => !scenes.has(s)), [], 'a scene has no big artists');
+});
+test('mid-size artists are kept apart from the famous ones', async () => {
+  const saved = [], sql = [], env = { DB: { prepare: q => { sql.push(q); return { bind: (...a) => ({ q, a, all: async () => ({ results: [] }), run: async () => ({}), first: async () => ({ n: 3 }) }), all: async () => ({ results: [] }), run: async () => ({}), first: async () => ({ n: 3 }) }; }, batch: async o => { saved.push(...o); return []; } } };
+  const row = (vid, f) => ({ vid, ch: CH, an: 'x', t: 'Song', a: 'X', d: 200, views: 5e6, g: 'Pop', sc: 'pop', f, score: 80 });
+  await loadHits(env, { rows: [row('a'.repeat(11), 4e5), row('b'.repeat(11), 5e6), row('c'.repeat(11), 0)], artists: [] }, 864e5);
+  const js = saved.filter(o => /INTO hits\(/.test(o.q)).map(o => JSON.parse(o.a[5])); assert.deepEqual(js.map(j => [j.f, j.hit]), [[4e5, undefined], [5e6, 1], [0, 1]]);
+  sql.length = 0; await midList(env, new URL('http://x/?g=Pop,Rock')); assert.match(sql[0], /IS NULL AND genre IN \(\?,\?\)/);
 });
 test('song titles lose the video noise', () => {
   assert.deepEqual(cleanSong("Drake - God's Plan (Official Music Video)", 'DrakeVEVO'), { t: "God's Plan", a: 'Drake' });
