@@ -16,7 +16,7 @@ jobs:
         with: { node-version: 22 }
       - run: node scripts/yt/hits.mjs
         env:
-          SEARCHES: ${{ inputs.searches || '20' }}
+          SEARCHES: ${{ inputs.searches || '8' }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GEMS_KEY: ${{ secrets.GEMS_KEY }}
       - name: Mid-size artists (under 1M followers)

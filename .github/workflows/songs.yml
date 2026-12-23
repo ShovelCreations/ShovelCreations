@@ -6,24 +6,24 @@ on:
     inputs:
       dry: { description: '1 = measure only, send nothing', default: '0' }
       parts: { description: 'Do 1/N of the artists', default: '4' }
-      units: { description: 'Most YouTube units to use', default: '2200' }
-      searches: { description: 'Most searches (100 a day for all jobs)', default: '25' }
+      units: { description: 'Most YouTube units to use', default: '3500' }
+      searches: { description: 'Most searches (100 a day for all jobs)', default: '35' }
 permissions: { contents: read }
 concurrency: { group: songs, cancel-in-progress: false }
 jobs:
   songs:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node scripts/yt/${{ inputs.dry == 'probe' && 'probe' || 'songs' }}.mjs
+      - run: node scripts/yt/songs.mjs
         env:
           DRY: ${{ inputs.dry || '0' }}
           PARTS: ${{ inputs.parts || '4' }}
-          UNITS: ${{ inputs.units || '2200' }}
-          SEARCHES: ${{ inputs.searches || '25' }}
+          UNITS: ${{ inputs.units || '3500' }}
+          SEARCHES: ${{ inputs.searches || '35' }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GEMS_KEY: ${{ secrets.GEMS_KEY }}
       - uses: actions/upload-artifact@v4
