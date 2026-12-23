@@ -1,5 +1,5 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
-import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
+import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, hitsFirst, cleanFinds, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
 import { YtAudio } from './yt.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
@@ -391,7 +391,9 @@ function onboard(step = 'start', ctx = {}) {
 }
 
 // ---------- rendering helpers ----------
-const art = (t, cls = '') => t && t.art ? `<img class="${cls}" src="${esc(t.art)}" alt="" loading="lazy">` : `<div class="ph ${cls}">${I('music')}</div>`;
+// YouTube covers have black bars: app.css crops them; browsers that can't crop get the small cover without bars
+const crops = window.CSS && CSS.supports('object-view-box', 'inset(1px)'), cover = u => crops ? u : u.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)hqdefault/, '$1mqdefault');
+const art = (t, cls = '') => t && t.art ? `<img class="${cls}" src="${esc(cover(t.art))}" alt="" loading="lazy">` : `<div class="ph ${cls}">${I('music')}</div>`;
 function trRow(t, i, o = {}) {
   const cur = Q.cur() && Q.cur().id === t.id;
   return `<div class="tr${cur ? ' cur' : ''}" data-i="${i}" role="button" tabindex="0" aria-label="Play ${esc(t.t)} by ${esc(t.a)}"><span class="n">${i + 1}</span>${art(t)}<span class="tt"><b>${esc(t.t)}</b><small>${esc(t.a)}</small></span>
@@ -482,7 +484,7 @@ function viewHome(main) {
   let err = null; const soft = p => p.catch(e => { err = e; return []; });
   Promise.all([soft(getTracks(hits + ROT)), soft(getTracks(g.length ? recs + ROT : '/api/m/gems?sort=catchy'))]).then(([hs, ts]) => {
     if (!hs.length && !ts.length) throw err || new Error('No songs came back.');
-    const known = rankRecs(hs, S.data, 60, { fresh: true, jitter: .6, drop: .03 }), l = blendMix(known, rankRecs(ts, S.data, 40, MIX), hitShare(S.data), 40); S.lists.made = l;
+    const known = rankRecs(hs, S.data, 60, { fresh: true, jitter: .6, drop: .03 }), l = blendMix(known, rankRecs(cleanFinds(ts, S.data), S.data, 40, MIX), hitShare(S.data), 40, hitsFirst(S.data)); S.lists.made = l;
     put('h-made', `<button class="btn mix-play" id="mix-play">${I('play')}Play my mix</button>` + cardRow('Made for you', l, 'made')); const mp = $('#mix-play', main); if (mp) mp.onclick = () => playList(l, 0, 'made');
     const top = new Set(l.slice(0, 12).map(t => t.id)), h = known.filter(t => !top.has(t.id)); S.lists.hits = h; if (h.length >= 4) put('h-hits', cardRow('Hits for you', h, 'hits'));
     const n= newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); })
@@ -591,7 +593,7 @@ function viewToss(main) {
     if (pool.filter(t => !tossOld.has(t.id)).length < 10) load(); // dig deeper before the pile runs out
     if (!cur && loads < 8) { clip.pause(); deck.innerHTML = '<div class="spin"></div>'; load().then(() => { if (pool.some(t => !tossOld.has(t.id))) next(); else { loads = 8; next(); } }); return; }
     if (!cur) { clip.pause(); deck.innerHTML = '<p class="empty">You dug through the whole pile. Fresh songs get buried here every 6 hours.</p>'; $('#toss-toss').disabled = $('#toss-dig').disabled = true; return; }
-    for (const e of [...deck.children]) if (!e.classList.contains('gone')) e.remove();
+    for (const e of [...deck.children]) if (!e.matches('.gone,.dirt,.toss-pop')) e.remove(); // leave the running animation alone
     deck.insertAdjacentHTML('afterbegin', `<div class="toss-back"></div><div class="toss-card" id="toss-card" data-id="${esc(cur.id)}"><span class="toss-stamp yes">DIG IT</span><span class="toss-stamp no">TOSS IT</span>
       <button class="tt-art" id="toss-art" aria-label="Pause or play the clip"><img src="${esc(cur.art || '/app/icon-512.png')}" alt="" draggable="false"><span class="tt-pp">${I('pause')}</span></button>
       <b>${esc(cur.t)}</b><small>${esc(cur.a)}</small><span class="tt-tags">${esc([cur.m, cur.g].filter(Boolean).join(' · '))}</span><div class="tt-bar"><i id="toss-prog"></i></div></div>`);

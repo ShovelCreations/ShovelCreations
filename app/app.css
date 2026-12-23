@@ -284,6 +284,7 @@ a.card{display:block;color:inherit;text-decoration:none}
   .toss-card.dug{animation:dug .6s cubic-bezier(.5,0,.75,.35) forwards!important}.toss-card.tossed{animation:tossed .55s cubic-bezier(.3,0,.6,1) forwards!important}
   .dirt{animation:dirt .75s cubic-bezier(.2,.7,.4,1) forwards!important}.toss-pop{animation:pop 1.4s ease-out forwards!important}.toss-pile{transition:height .4s!important}
 }
+img[src*="ytimg.com"][src*="hqdefault"]{object-view-box:inset(12.5% 21.875%)}
 .mix-play{margin:4px 0 14px}
 .pick-grid.faces{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));text-align:center;padding-bottom:90px}
 .faces .pick{text-align:center}.faces .pick img{border-radius:50%}

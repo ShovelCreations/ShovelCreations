@@ -120,8 +120,8 @@ test('sign up → onboarding → feed → play → playlist → sign out/in', as
   await page.evaluate(() => { location.hash = '#/home'; });
   await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
 
-  // play a track
-  await page.locator('#h-made [data-ctx] .card').first().click();
+  // play a track (Hidden bangers are plain audio; the mix opens with YouTube hits, tested below)
+  await page.locator('#h-gems [data-ctx] .card').first().click();
   await expect(page.locator('#mini')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.getElementById('audio').currentTime), { timeout: 30000 }).toBeGreaterThan(0.5);
   const song = await page.locator('#mini-t').textContent();
@@ -293,7 +293,7 @@ test('Get the app: home banner, install page, hide banner', async ({ page }, inf
   // search genre tiles show real covers
   await page.goto('/app/#/search');
   await expect.poll(() => page.locator('.gtile.has-art').count()).toBeGreaterThanOrEqual(17); // a few may miss on an Audius blip (colored tile fallback)
-  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(600); // cover fade-in
   await page.screenshot({ path: info.outputPath('search.png') });
   // Dig or Toss never restarts on a song already swiped
@@ -367,4 +367,89 @@ test('extras: song info, follow artist, sleep timer, share song, recent searches
   await page.click('#retry');
   await expect(page.locator('#lt .tr').first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+const join = async (page, info, k) => {
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', `e2e+${k}${Date.now()}-${info.project.name}@example.com`);
+  await page.fill('input[name=password]', 'testpass123');
+  await page.click('#auth-go');
+  await expect(page.locator('#ob-artists')).toBeVisible();
+};
+
+test('new listener: pick artists → a mix that opens with known hits → plays', async ({ page }, info) => {
+  const errors = []; page.on('pageerror', e => errors.push(String(e)));
+  await join(page, info, 'a');
+  await page.click('#ob-artists');
+  await expect(page.locator('.faces .pick').first()).toBeVisible();
+  expect(await page.locator('.faces .pick').count()).toBeGreaterThan(30);
+  await page.fill('#ar-q', 'drake');
+  await page.locator('.faces .pick', { hasText: 'Drake' }).first().click();
+  await expect(page.locator('#ar-q')).toHaveValue(''); // similar artists slide in next to the pick
+  const names = await page.locator('.faces .pick b').allTextContents();
+  await page.locator('.faces .pick[aria-pressed=false]').nth(1).click();
+  await page.locator('.faces .pick[aria-pressed=false]').nth(4).click();
+  await expect(page.locator('#ar-next')).toHaveText('Start my mix (3)');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `test-results/${info.project.name}-artists.png` });
+  expect(names.length).toBeGreaterThan(30);
+  await page.click('#ar-next');
+  const cards = page.locator('#h-made [data-ctx] .card');
+  await expect(cards.first()).toBeVisible();
+  await expect(page.locator('#h-hits [data-ctx] .card').first()).toBeVisible();
+  await expect(page.locator('#h-more h2').first()).toContainText('More like');
+  await expect(page.locator('#h-made')).toContainText('Drake');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/${info.project.name}-home-hits.png` });
+  await page.click('#mix-play');
+  await expect(page.locator('#yt-box')).toBeVisible();
+  await expect(page.locator('#yt-box iframe')).toHaveAttribute('src', /youtube[.]com\/embed\//);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('Use my YouTube: likes and channels become the mix, the pass is not kept', async ({ page }, info) => {
+  const errors = [], sent = []; page.on('pageerror', e => errors.push(String(e)));
+  page.on('request', r => { if (r.url().includes('/api/')) sent.push(r.url() + (r.postData() || '')); });
+  let ask; // Google's side is faked: the real screen needs a person
+  await page.route('https://accounts.google.com/o/oauth2/**', r => { ask = new URL(r.request().url()); return r.fulfill({ status: 302, headers: { location: ask.searchParams.get('redirect_uri') + '#access_token=SECRETPASS&token_type=Bearer&state=' + ask.searchParams.get('state') } }); });
+  await page.route('https://www.googleapis.com/youtube/**', r => {
+    const u = new URL(r.request().url()), k = u.pathname.split('/').pop(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    if (u.searchParams.get('playlistId') === 'LM') return r.fulfill({ status: 404, headers, json: {} });
+    const items = { videos: [{ id: 'xpVfcZ0ZcFM', snippet: { title: "Drake - God's Plan", channelTitle: 'DrakeVEVO', categoryId: '10' }, status: { embeddable: true } }, { id: 'aaaaaaaaaaa', snippet: { title: 'Funny cat', channelTitle: 'Cats', categoryId: '23' } }],
+      subscriptions: [{ snippet: { title: 'SZA' } }, { snippet: { title: 'MrBeast' } }], playlists: [] }[k] || [];
+    return r.fulfill({ headers, json: { items } });
+  });
+  await join(page, info, 't');
+  await page.screenshot({ path: `test-results/${info.project.name}-welcome.png` });
+  await page.click('#ob-yt');
+  await expect(page.locator('#yt-sum')).toHaveText(/2 artists and 1 song you like/);
+  expect(ask.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/youtube.readonly');
+  expect(page.url()).not.toContain('SECRETPASS');
+  await page.screenshot({ path: `test-results/${info.project.name}-yt-taste.png` });
+  await page.click('#yt-go');
+  await expect(page.locator('#h-made [data-ctx] .card').first()).toBeVisible();
+  await expect(page.locator('#h-pl')).toContainText('From your YouTube');
+  await expect(page.locator('#h-more h2').first()).toContainText(/More like (Drake|SZA)/);
+  expect(sent.join(' ')).not.toContain('SECRETPASS');
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('SECRETPASS');
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('Dig or Toss: opens from Home, silent swipes, animation stays with reduced motion', async ({ page }, info) => {
+  const sfx = []; page.on('request', r => { if (/\/sfx\//.test(r.url())) sfx.push(r.url()); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await join(page, info, 'd');
+  await page.click('#ob-skip');
+  await page.locator('#main .toss-cta').click();
+  await expect(page.locator('#toss-card')).toBeVisible();
+  await expect(page.locator('#toss-snd')).toHaveCount(0);
+  for (const [btn, anim] of [['#toss-dig', 'dug'], ['#toss-toss', 'tossed']]) {
+    const got = await page.evaluate(b => { document.querySelector(b).click(); const s = q => { const e = document.querySelector(q); return e ? getComputedStyle(e).animationName + ' ' + getComputedStyle(e).animationDuration : ''; }; return [s('.toss-card.gone:last-of-type') || s('.toss-card.gone'), s('.dirt')]; }, btn);
+    expect(got[0]).toMatch(new RegExp('^' + anim + ' 0[.]')); if (anim === 'dug') expect(got[1]).toMatch(/^dirt 0[.]75s/);
+    await page.waitForTimeout(200); await page.screenshot({ path: `test-results/${info.project.name}-toss-${anim}.png` });
+    await page.waitForTimeout(700);
+  }
+  await expect(page.locator('#toss-n')).toHaveText('1 dug · 1 tossed');
+  expect(sfx).toEqual([]);
 });

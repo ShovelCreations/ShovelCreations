@@ -3,6 +3,7 @@ name: Refresh hits
 on:
   schedule: [{ cron: '23 9 * * *' }]
   workflow_dispatch:
+    inputs: { searches: { description: 'Artist searches (100 quota units each)', default: '0' } }
 permissions: { contents: read }
 concurrency: { group: hits, cancel-in-progress: false }
 jobs:
@@ -15,5 +16,6 @@ jobs:
         with: { node-version: 22 }
       - run: node scripts/yt/hits.mjs
         env:
+          SEARCHES: ${{ inputs.searches || '24' }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GEMS_KEY: ${{ secrets.GEMS_KEY }}

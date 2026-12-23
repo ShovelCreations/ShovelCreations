@@ -234,8 +234,13 @@ export function cleanSong(title, channel) {
   const ch = String(channel || '').replace(/\s+-\s+Topic$/i, '').replace(/VEVO$/i, '').trim();
   const s = String(title || '').replace(NOISE, '').replace(/\s*[|]\s*official.*$/i, '').replace(/\s+(official\s+)?(music\s+|lyrics?\s+)?(video|audio|visuali[sz]er)\s*$/i, '').replace(/\s+/g, ' ').trim();
   const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(s), strip = x => x.replace(/^["“'‘]+(.*?)["”'’]+$/, '$1').trim();
-  if (m && !/ - Topic$/i.test(channel || '')) return { t: strip(m[2]), a: m[1].trim() };
-  return { t: strip(s), a: ch };
+  if (m && !/ - Topic$/i.test(channel || '')) {
+    const me = nameKey(ch), back = m[2].replace(/\s*[([].*$/, '').trim(); // "Numb – Linkin Park": the artist comes last
+    if (me && nameKey(back) === me && nameKey(m[1]) !== me) return { t: strip(m[1]), a: back };
+    return { t: strip(m[2]), a: m[1].trim() };
+  }
+  const own = /^(.+?):\s+(.+)$/.exec(s); // "Metallica: One"
+  return { t: strip(own && nameKey(own[1]) === nameKey(ch) ? own[2] : s), a: ch };
 }
 // YouTube's topic links (".../wiki/Hip_hop_music") -> our genre names
 const TOPICS = [[/hip_hop/i, 'Hip-Hop/Rap'], [/rhythm_and_blues|soul_music/i, 'R&B/Soul'], [/electronic/i, 'Electronic'], [/independent|alternative/i, 'Alternative'], [/rock|metal/i, 'Rock'], [/latin|reggaeton/i, 'Latin'], [/country|folk/i, 'Folk'], [/jazz/i, 'Jazz'], [/pop_music/i, 'Pop']];
@@ -269,19 +274,30 @@ export function hitsUrl(d, r) {
 }
 // how much of the mix is known songs: starts at 3 in 4, then follows what this listener plays, likes and skips
 export function hitShare(d) {
-  let y = 6, n = 8; const add = (t, x) => { n += x; if (t.yt || /^yt/.test(t.id || '')) y += x; };
+  let y = 6, n = 8; const add = (t, x) => { n += x; if ((t.yt || /^yt/.test(t.id || '')) && !(t.f > 0 && t.f <= 1e5)) y += x; }; // small YouTube channels are finds, not hits
   for (const t of d.likes || []) add(t, 1);
   for (const [id, p] of Object.entries(d.plays || {})) add({ id }, Math.min(3, p.n) / 2);
   for (const [id, s] of Object.entries(d.skips || {})) { n += s.n / 2; if (!/^yt/.test(id)) y += s.n / 2; }
   return Math.max(0.2, Math.min(0.85, y / n));
 }
 // "Made for you": known songs and small-artist finds woven together; a hit opens the mix while hits are the bigger half
-export function blendMix(hits, finds, share, max = 40) {
-  const h = hits.slice(), f = finds.slice(), out = [], seen = new Set(); let nh = 0;
+// open = songs at the top that are hits only (newcomers decide in the first few)
+export const hitsFirst = d => hitShare(d) < 0.5 ? 0 : Math.max(0, 8 - Object.keys(d.plays || {}).length);
+const OTHER = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+const SPAM = /trending|haryanvi|bhojpuri|folk song|\bnew\b.*\bsongs?\b|\bsongs? 20\d\d|\|.*\||#\w+.*#\w+/i;
+// finds that read as spam, or are in an alphabet this listener never played, stay out of the mix
+export function cleanFinds(finds, d) {
+  const other = [...(d.likes || []), ...(d.recent || [])].some(t => OTHER.test(`${t.t} ${t.a}`)) || (d.seeds || []).some(s => OTHER.test(s.a || ''));
+  return finds.filter(t => !SPAM.test(t.t) && (other || !OTHER.test(`${t.t} ${t.a}`)));
+}
+export function blendMix(hits, finds, share, max = 40, open = 0) {
+  // every favourite artist shows up early: each repeat of an artist waits 5 places
+  const n = {}, turn = l => l.map((t, i) => [t, i + 5 * ((n[t.aid] = (n[t.aid] || 0) + 1) - 1)]).sort((x, y) => x[1] - y[1]).map(x => x[0]);
+  const h = turn(hits), f = finds.slice(), out = [], seen = new Set(); let nh = 0;
   while (out.length < max && (h.length || f.length)) {
-    const want = share >= 0.5 ? Math.ceil((out.length + 1) * share) : Math.floor((out.length + 1) * share);
+    const k = out.length - open + 1, want = k < 1 ? Infinity : share >= 0.5 ? Math.ceil(k * share) : Math.floor(k * share);
     const src = h.length && (nh < want || !f.length) ? h : f.length ? f : h, t = src.shift();
-    if (seen.has(t.id)) continue; seen.add(t.id); out.push(t); if (src === h) nh++;
+    if (seen.has(t.id)) continue; seen.add(t.id); out.push(t); if (src === h && k > 0) nh++;
   }
   return spread(out);
 }

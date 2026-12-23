@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nameKey, cleanSong, topicGenre, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, emptyData, taste, recsQuery, rankRecs } from '../app/core.js';
+import { nameKey, cleanSong, topicGenre, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, hitsFirst, cleanFinds, emptyData, taste, recsQuery, rankRecs } from '../app/core.js';
 import { hitRadio, plain } from '../hits.js';
 import { ARTISTS } from '../scripts/yt/artists.mjs';
 
@@ -14,6 +14,8 @@ test('artist names match across spellings', () => {
 test('song titles lose the video noise', () => {
   assert.deepEqual(cleanSong("Drake - God's Plan (Official Music Video)", 'DrakeVEVO'), { t: "God's Plan", a: 'Drake' });
   assert.deepEqual(cleanSong('Kill Bill', 'SZA - Topic'), { t: 'Kill Bill', a: 'SZA' });
+  assert.deepEqual(cleanSong('Numb (Official Music Video) [4K UPGRADE] – Linkin Park', 'Linkin Park'), { t: 'Numb', a: 'Linkin Park' });
+  assert.deepEqual(cleanSong('Metallica: One (Official Music Video)', 'Metallica'), { t: 'One', a: 'Metallica' });
   assert.equal(topicGenre(['https://en.wikipedia.org/wiki/Hip_hop_music']), 'Hip-Hop/Rap');
 });
 test('YouTube taste: only music counts, known artists win, junk is skipped', () => {
@@ -38,6 +40,18 @@ test('the mix opens with known songs, then follows the listener', () => {
   assert.ok(hitShare(digger) < .3); assert.ok(hitShare(fan) > .84);
   assert.equal(blendMix([], finds, .75, 10).length, 10); assert.equal(blendMix(hits, [], .2, 10).length, 10); assert.deepEqual(blendMix([], [], .5), []);
   assert.deepEqual(rankRecs(hits.slice(0, 5), d, 5, { drop: .03 }).map(t => t.id), ['yt0', 'yt1', 'yt2', 'yt3', 'yt4']);
+});
+test('newcomers hear 8 hits before any find, and no spam finds', () => {
+  const hits = Array.from({ length: 40 }, (_, i) => tr('yt' + i, { yt: 'v' + i })), finds = Array.from({ length: 40 }, (_, i) => tr('f' + i)), d = emptyData();
+  const m = blendMix(hits, finds, hitShare(d), 40, hitsFirst(d)); assert.ok(m.slice(0, 8).every(t => t.yt)); assert.ok(m.slice(8, 14).some(t => !t.yt)); assert.equal(m.length, 40);
+  assert.equal(hitsFirst({ ...d, plays: Object.fromEntries(hits.slice(0, 9).map(t => [t.id, { n: 1 }])) }), 0); assert.equal(hitsFirst({ ...d, likes: finds.slice(0, 20) }), 0);
+  const odd = [tr('a', { t: 'New haryanvi song' }), tr('b', { t: '五星通缉' }), tr('c', { t: 'Tú y Yo' }), tr('d', { t: 'A | B | C' })];
+  assert.deepEqual(cleanFinds(odd, d).map(t => t.id), ['c']); assert.deepEqual(cleanFinds(odd, { ...d, likes: [tr('z', { t: '夜に駆ける' })] }).map(t => t.id), ['b', 'c']);
+  assert.ok(hitShare({ ...d, likes: hits.slice(0, 20).map(t => ({ ...t, f: 900 })) }) < .3);
+});
+test('every picked artist shows up at the top of the mix', () => {
+  const by = a => [1, 2, 3].map(i => tr(a + i, { aid: a, yt: a + i })), m = blendMix([...by('x'), ...by('y'), ...by('z')], [], .75, 9);
+  assert.equal(new Set(m.slice(0, 4).map(t => t.aid)).size, 3); assert.equal(m.length, 9);
 });
 test('radio of a famous song keeps the seed first and mixes in small artists', async () => {
   const rows = Array.from({ length: 20 }, (_, i) => ({ j: JSON.stringify(tr('yt' + i)) }));
