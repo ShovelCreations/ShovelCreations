@@ -78,7 +78,7 @@ rows.sort((x, y) => y.score - x.score);
 const per = {}, seen = new Set(), out = rows.filter(r => { const k = r.an + '|' + nameKey(r.t.replace(/\s*[([]?\b(ft|feat)\b.*/i, '')); if (seen.has(k) || (per[r.an] || 0) >= PER) return false; seen.add(k); per[r.an] = (per[r.an] || 0) + 1; return true; });
 const live = arts.filter(a => per[a.an] >= 2); // the artist picker shows only artists we can play
 let loaded = 0, total = 0;
-for (let i = 0; i < Math.max(out.length, live.length); i += 50) { const r = await own('/api/gems/hits', { rows: out.slice(i, i + 50), artists: live.slice(i, i + 50) }); loaded += r.loaded; total = r.total; }
+for (let i = 0; i < Math.max(out.length, live.length); i += 50) { const r = await own('/api/gems/hits', { rows: out.slice(i, i + 50), artists: live.slice(i, i + 50) }); loaded += r.loaded; total = r.total || total; }
 const byG = {}; for (const r of out) byG[r.g] = (byG[r.g] || 0) + 1;
 console.log(`chart ${nChart}, uploads ${ids.length}, no popular list ${empty}, kept ${out.length}, loaded ${loaded}, total ${total}, units ${units}`);
 console.log(JSON.stringify(byG)); console.log('no songs:', arts.filter(a => !per[a.an]).map(a => a.name).join(', ') || 'none');

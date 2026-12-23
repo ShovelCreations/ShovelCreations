@@ -4,7 +4,7 @@ import { nameKey, cleanSong, LIMITS } from './core.js';
 const BOM = String.fromCharCode(0xfeff);
 // one key per song: "Numb (Official Video) [feat. X] - Remastered 2011" and "Numb" are the same song
 const TAIL = /\s+[-–—]\s+[^-–—]*\b(remaster(ed)?|radio edit|single version|album version|original mix|mono|stereo|deluxe|from .*|bonus track|live|acoustic|demo|remix|cover|instrumental|edit|mix|version)\b.*$/i;
-export const songKey = t => { const s = String(t || ''), base = s.replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(TAIL, '').replace(/\s+(ft|feat|featuring)\b\.?\s.*$/i, ''); return nameKey(base) || nameKey(s); };
+export const songKey = t => { const s = String(t || ''), base = s.replace(/\s+[|｜]\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(TAIL, '').replace(/\s+(ft|feat|featuring)\b\.?\s.*$/i, ''); return nameKey(base) || nameKey(s); };
 const KINDS = [/remix|bootleg|\bflip\b|mashup/i, /\bcover\b|tribute|made famous|in the style of/i, /karaoke|instrumental/i, /slowed|sped up|nightcore|8d audio|reverb/i];
 const SOFT = [/\blive\b/i, /acoustic|unplugged/i, /\bdemo\b/i, /reaction|tutorial|lesson|teaser|trailer|snippet|preview/i];
 export const splitArtists = a => { const s = String(a || ''); return [...new Set([s, ...s.split(/\s*(?:[,;&]|\bfeat\.?|\bft\.?|\bx\b|\bwith\b|\band\b)\s*/i)].map(nameKey).filter(Boolean))].slice(0, 5); };
@@ -28,9 +28,15 @@ export function linkKind(url) {
   if (h === 'open.spotify.com' && id) return { kind: 'spotify', id };
   if (/^(spotify\.link|spotify\.app\.link)$/.test(h)) return { kind: 'short', url: 'https://' + h + u.pathname + u.search };
   if (/^(music\.|embed\.music\.)?apple\.com$/.test(h) && /^\/[a-z]{2}\/(playlist|album)\/[^?#]{3,300}$/i.test(u.pathname)) return { kind: 'apple', url: 'https://music.apple.com' + u.pathname };
+  const dz = /^\/(?:[a-z]{2}\/)?playlist\/(\d{1,20})/.exec(u.pathname);
+  if (/^(www\.)?deezer\.com$/.test(h) && dz) return { kind: 'deezer', id: dz[1] };
+  const td = /\/playlist\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(u.pathname);
+  if (/^((www|listen|embed)\.)?tidal\.com$/.test(h) && td) return { kind: 'tidal', id: td[1].toLowerCase() };
+  if (h === 'link.deezer.com') return { kind: 'short', url: 'https://' + h + u.pathname + u.search };
   if (/^((www|m|music)\.)?youtube\.com$|^youtu\.be$/.test(h) && list && /^[A-Za-z0-9_-]{2,60}$/.test(list)) return { kind: 'youtube', id: list.replace(/^VL/, '') };
   return { kind: '' };
 }
+export const BADLINK = "We can't read that link. Spotify, Apple Music, YouTube Music, Deezer and Tidal playlist links work. From any other app: save the playlist as a CSV file at tunemymusic.com, then tap Choose a file.";
 export const isLink = s => /^\s*(https?:\/\/)?[\w.-]+\.[a-z]{2,}\/\S+\s*$/i.test(String(s || ''));
 
 function csvRows(text, sep) { // quotes, doubled quotes and line breaks inside quotes

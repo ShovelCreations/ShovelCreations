@@ -6,7 +6,7 @@ import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } 
 import { meta as stickyMeta, blend } from './sticky.js';
 import { audius, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
-import { hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
+import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
 const TRACK_ID = /^[A-Za-z0-9]{1,20}$/, SHARE_ID = /^[a-z0-9]{10}$/;
@@ -264,7 +264,7 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/genre-art' && m === 'GET') { // Search tiles: one cover per genre from its best-scored gem, changes daily
     const day = Math.floor(Date.now() / 864e5) % 5;
     return cached(req, ctx, 21600, async () => {
-      const rs = (await env.DB.prepare(`SELECT genre, j FROM (SELECT genre, j, ROW_NUMBER() OVER (PARTITION BY genre ORDER BY COALESCE(sticky, catchy) DESC) k FROM gems WHERE genre != '' AND j IS NOT NULL) WHERE k = ?`).bind(day + 1).all()).results;
+      const rs = await kept(env, 'art|' + day, 864e5, async () => (await env.DB.prepare(`SELECT genre, j FROM (SELECT genre, j, ROW_NUMBER() OVER (PARTITION BY genre ORDER BY COALESCE(sticky, catchy) DESC) k FROM gems WHERE genre != '' AND j IS NOT NULL) WHERE k = ?`).bind(day + 1).all()).results);
       const art = {}; for (const r of rs) { try { const a = JSON.parse(r.j).art; if (a) art[r.genre] = a; } catch { /* bad row */ } }
       const want = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x) && !art[x]).slice(0, 24); // not in gems yet: use this week's trending cover
       const fill = (g, time) => audius('/tracks/trending', { genre: g, time, limit: 8 }).then(l => { const t = normList(l).find(x => x.art); if (t) art[g] = t.art; }).catch(() => {});
@@ -277,11 +277,11 @@ async function api(req, env, url, ctx) {
   if (p === '/api/m/fresh' && m === 'GET') { // Dig or Toss deck: live every time (underground trending, newest uploads) + a random slice of gems and YouTube finds
     const g = (url.searchParams.get('g') || '').split(',').filter(x => /^[\w &/-]{1,30}$/.test(x)).slice(0, 3), s = Math.abs(parseInt(url.searchParams.get('s'), 10) || 0) % 40;
     return cached(req, ctx, 600, async () => {
-      const pick = g[s % (g.length || 1)], inG = g.length ? ` AND genre IN (${g.map(() => '?').join(',')})` : '';
+      const pick = g[s % (g.length || 1)], pool = x => kept(env, 'gems|' + x, 36e5, async () => (await env.DB.prepare(`${GEM_SQL}${x ? ' AND genre = ?' : ''} ORDER BY random() LIMIT ${x ? 150 : 300}`).bind(...(x ? [x] : [])).all()).results.map(r => r.j));
       const [ug, nw, gm] = await Promise.all([
         audius('/tracks/trending/underground', { limit: 60, offset: (s % 5) * 60 }).catch(() => []),
         pick ? audius('/tracks/search', { genre: pick, sort_method: 'recent', limit: 40 }).catch(() => []) : [],
-        env.DB.prepare(`${GEM_SQL}${inG} ORDER BY random() LIMIT 90`).bind(...g).all().then(r => r.results.map(x => { try { return JSON.parse(x.j); } catch { return null; } })).catch(() => []),
+        Promise.all((g.length ? g : ['']).map(pool)).then(l => l.flat().sort(() => Math.random() - 0.5).slice(0, 90).map(x => { try { return JSON.parse(x); } catch { return null; } })).catch(() => []),
       ]);
       const out = [...nicheList(ug).filter((t, i) => !g.length || g.includes(t.g) || i % 3 === 0), ...nicheList(nw), ...nicheList(gm)]; // mostly the listener's genres, some wildcards
       for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }

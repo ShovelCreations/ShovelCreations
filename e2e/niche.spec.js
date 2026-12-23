@@ -474,7 +474,7 @@ test('move playlists: import a list, a file and an Apple Music link, then export
   console.log(await page.locator('#imp-res h2').first().textContent());
   await shot('import-apple');
   await page.fill('textarea[name=text]', 'https://example.com/playlist/1'); await page.click('#imp-go');
-  await expect(page.locator('#imp #ferr')).toContainText('Paste a playlist link from Spotify');
+  await expect(page.locator('#imp #ferr')).toContainText("We can't read that link");
   expect(errors, errors.join('\n')).toEqual([]);
 });
 

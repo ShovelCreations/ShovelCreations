@@ -1,7 +1,8 @@
 # TODO
 
 ## Now
-- Playlist import/export (moves.js, app/moves.js) and mid-size artists under 1M (LIST=mid in hits.mjs, Rising artists row) are on the preview since 2026-12-22. Watch match rate and 1102s on big imports.
+- Playlist converter on the preview since 2026-12-22 (moves.js, app/moves.js). In: Spotify (first 100), Apple, YouTube, Deezer, Tidal (first 50) links, or CSV/pasted list; other apps via a tunemymusic.com file. Out: YouTube list, CSV, copy + TuneMyMusic (16 apps). Weak spot: match rate (about half of new chart songs). YouTube links not yet proven on live.
+- D1 free limit (5M row reads/day, resets 00:00 UTC) ran out 2026-12-23: sign-up, sign-in and import gave 500. Random pools now hourly (kept() in hits.js); measure reads/day, then run the full live e2e once (pixel is untested) and purge @example.com users.
 - Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
 - yt.yml pulls new small-channel YouTube music every 6h (YOUTUBE_API_KEY + GEMS_KEY secrets, ~1k quota units/run); 180 songs on 2026-12-12. Sticky score = sticky.js (likes/talk/reach/pace + in-app plays). Watch for junk titles; extend BAD in scripts/yt/pull.mjs.

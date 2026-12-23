@@ -1,7 +1,7 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
 import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, hitsFirst, cleanFinds, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
 import { YtAudio } from './yt.js';
-import { isLink, linkKind, parseSongs, fileText, toText, toCsv, ytLinks } from './moves.js';
+import { BADLINK, isLink, linkKind, parseSongs, fileText, toText, toCsv, ytLinks } from './moves.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -380,7 +380,7 @@ const art = (t, cls = '') => t && t.art ? `<img class="${cls}" src="${esc(cover(
 function trRow(t, i, o = {}) {
   const cur = Q.cur() && Q.cur().id === t.id;
   return `<div class="tr${cur ? ' cur' : ''}" data-i="${i}" role="button" tabindex="0" aria-label="Play ${esc(t.t)} by ${esc(t.a)}"><span class="n">${i + 1}</span>${art(t)}<span class="tt"><b>${esc(t.t)}</b><small>${esc(t.a)}</small></span>
-    <button class="ib like" data-like="${i}" aria-label="${isLiked(S.data, t.id) ? 'Unlike' : 'Like'}">${I('heart', isLiked(S.data, t.id))}</button><span class="d">${fmt(t.d)}</span>${o.noMenu ? '' : `<button class="ib" data-menu="${i}" aria-label="More options">${I('dots')}</button>`}</div>`;
+    <button class="ib like" data-like="${i}" aria-label="${isLiked(S.data, t.id) ? 'Unlike' : 'Like'}">${I('heart', isLiked(S.data, t.id))}</button><span class="d">${t.d ? fmt(t.d) : ''}</span>${o.noMenu ? '' : `<button class="ib" data-menu="${i}" aria-label="More options">${I('dots')}</button>`}</div>`;
 }
 function bindTracks(root, list, ctx, extra) {
   S.lists[ctx] = list;
@@ -518,6 +518,7 @@ function viewDig(main, arg) {
   const list = $('#dig-list', main), ctx = `dig:${sort}:${g}`;
   getTracks(`/api/m/gems?sort=${sort}${g ? '&g=' + encodeURIComponent(g) : ''}`).then(ts => {
     if (!list.isConnected) return;
+    if (g && !gp.length && ts.length < 10) return viewDig(main, sort + '/'); // your top style has too few gems: show all
     list.innerHTML = ts.length ? `<div class="actions dig-a"><button class="btn" id="dig-play">${I('play')}Play all</button><span class="muted">${songs(ts.length)}</span></div><div class="tracks" id="lt">${ts.map((t, i) => trRow(t, i)).join('')}</div>`
       : `<p class="empty">No gems in ${esc(g)} yet. New songs are scored every 6 hours.</p>`;
     bindTracks(list, ts, ctx); const b = $('#dig-play', list); if (b) b.onclick = () => playList(ts, 0, ctx);
@@ -651,7 +652,7 @@ function viewSearch(main) {
 }
 
 function listView(main, { title, sub, tracks, ctx, cover, actions = '', extra, empty }) {
-  main.innerHTML = `<div class="hero">${cover || art(tracks[0], 'cover')}<div><small class="muted">${esc(sub || '')}</small><h1>${esc(title)}</h1><span class="muted">${songs(tracks.length)}${tracks.length ? ', ' + fmt(tracks.reduce((s, t) => s + (t.d || 0), 0)) : ''}</span>
+  main.innerHTML = `<div class="hero">${cover || art(tracks[0], 'cover')}<div><small class="muted">${esc(sub || '')}</small><h1>${esc(title)}</h1><span class="muted">${songs(tracks.length)}${tracks.some(t => t.d) ? ', ' + fmt(tracks.reduce((s, t) => s + (t.d || 0), 0)) : ''}</span>
     <div class="actions">${tracks.length ? `<button class="btn" id="l-play">${I('play')}Play</button><button class="ib" id="l-shuf" aria-label="Shuffle play">${I('shuffle')}</button>` : ''}${actions}</div></div></div>
     <div class="tracks" id="lt">${tracks.map((t, i) => trRow(t, i)).join('') || `<p class="empty">${esc(empty || 'Nothing here yet.')}</p>`}</div>`;
   bindTracks(main, tracks, ctx, extra);
@@ -744,7 +745,7 @@ async function findSongs(items, step) {
 }
 function importBox(el, saveText, saved) {
   el.innerHTML = `<form id="f" style="max-width:560px"><label class="field"><span>Paste a playlist link, or one song per line</span><textarea name="text" placeholder="https://open.spotify.com/playlist/...&#10;or&#10;Artist - Song title"></textarea></label>
-    <p class="muted imp-tip">Works with Spotify, Apple Music and YouTube Music. The playlist must be public.</p>
+    <p class="muted imp-tip">Links from Spotify, Apple Music, YouTube Music, Deezer and Tidal work. The playlist must be public. For any other app, choose a file.</p>
     <div class="err" id="ferr"></div><div class="actions"><button class="btn" id="imp-go">Import</button><button type="button" class="btn ghost" id="imp-pick">Choose a file</button><input type="file" id="imp-file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></div></form><div id="imp-res"></div>`;
   const f = $('#f', el), go = $('#imp-go', el), err = $('#ferr', el), res = $('#imp-res', el);
   const run = async (text, name) => {
@@ -752,13 +753,13 @@ function importBox(el, saveText, saved) {
     go.disabled = true; go.textContent = 'Reading...'; err.textContent = ''; res.innerHTML = '';
     try {
       let r;
-      if (isLink(text)) { if (!(linkKind(text) || {}).kind) throw new Error('Paste a playlist link from Spotify, Apple Music or YouTube Music.'); r = await api('/api/import', { method: 'POST', body: { url: text.trim() } }); }
+      if (isLink(text)) { if (!(linkKind(text) || {}).kind) throw new Error(BADLINK); r = await api('/api/import', { method: 'POST', body: { url: text.trim() } }); }
       else { const items = parseSongs(text); if (!items.length) throw new Error('Paste a link, or one song per line.'); r = { name: name || 'My imported songs', items, total: items.length }; }
       const got = await findSongs(r.items, n => { go.textContent = `Finding songs... ${n} of ${r.items.length}`; });
       if (!el.isConnected) return;
       const seen = new Set(), tracks = got.filter(t => t && !seen.has(t.id) && seen.add(t.id)), miss = r.items.filter((x, i) => !got[i]).map(x => ({ t: x.t, a: x.a }));
       if (!tracks.length) throw new Error(`We couldn't find ${r.items.length === 1 ? 'that song' : `those ${r.items.length} songs`} on Niche.`);
-      const short = r.total > r.items.length ? `<p class="banner"><span>${r.from === 'spotify' ? `Spotify only shows us the first ${r.items.length} of ${r.total} songs. To get them all, save the playlist as a file at <a class="link" href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a>, then tap Choose a file.` : `We read the first ${r.items.length} of ${r.total} songs.`}</span></p>` : '';
+      const short = r.cut ? `<p class="banner"><span>Tidal only shows us the first ${r.items.length} songs. If yours has more, save it as a file at <a class="link" href="https://www.tunemymusic.com/transfer" target="_blank" rel="noopener">tunemymusic.com</a>, then tap Choose a file.</span></p>` : r.total > r.items.length ? `<p class="banner"><span>${r.from === 'spotify' ? `Spotify only shows us the first ${r.items.length} of ${r.total} songs. To get them all, save the playlist as a file at <a class="link" href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a>, then tap Choose a file.` : `We read the first ${r.items.length} of ${r.total} songs.`}</span></p>` : '';
       res.innerHTML = `<div class="row" style="margin-top:22px"><h2>Found ${tracks.length} of ${r.items.length} songs</h2>${short}<label class="field" style="max-width:560px"><span>Playlist name</span><input id="imp-name" maxlength="80" value="${esc(r.name || 'Imported playlist')}"></label><div class="tracks">${tracks.map((t, i) => trRow(t, i, { noMenu: true })).join('')}</div>
         ${miss.length ? `<h2 class="lib-h">Not on Niche yet (${miss.length})</h2><ul class="miss">${missRows(miss)}</ul>` : ''}</div><div class="ob-bar"><button class="btn" id="imp-save">${saveText}</button></div>`;
       bindTracks(res, tracks, 'import'); paint(res);
@@ -784,7 +785,7 @@ function exportSheet(p) {
     ${y.links.map((u, i) => `<a class="opt" data-yt href="${u}" target="_blank" rel="noopener">${I('play')}<span>Play it on YouTube${y.links.length > 1 ? ` (part ${i + 1})` : ''}<small class="muted">${y.n < all ? `${y.n} of ${all} songs are on YouTube` : 'Opens as one list'}</small></span></a>`).join('')}
     <button class="opt" id="ex-csv">${I('get')}<span>Download song list<small class="muted">A file that other music apps can read</small></span></button>
     <button class="opt" id="ex-copy">${I('list')}<span>Copy song list</span></button>
-    <a class="opt" id="ex-tmm" href="https://www.tunemymusic.com/transfer" target="_blank" rel="noopener">${I('share')}<span>Spotify, Apple Music or YouTube Music<small class="muted">Copy the list, open TuneMyMusic, and paste it there. It's a free outside site.</small></span></a>
+    <a class="opt" id="ex-tmm" href="https://www.tunemymusic.com/transfer" target="_blank" rel="noopener">${I('share')}<span>Send to Spotify, Apple Music or any other app<small class="muted">This copies your songs and opens TuneMyMusic, an outside site. Tap Free text, paste, then pick your app.</small></span></a>
     <div class="sheet-actions"><button class="btn ghost" data-close>Close</button></div>`);
   const copy = async () => { try { await navigator.clipboard.writeText(toText(p)); toast('Song list copied'); } catch { toast("Couldn't copy. Download the file instead."); } };
   $('#ex-copy').onclick = copy; $('#ex-tmm').addEventListener('click', copy);
@@ -916,7 +917,7 @@ function trackMenu(t, extra = []) {
     ['heart', liked ? 'Remove from Liked' : 'Like', () => like(t)],
     ['plus', 'Add to playlist', () => addToPlaylistSheet(t)],
     ['radio', 'Go to song radio', () => { location.hash = '#/radio/' + t.id; }],
-    ['user', 'Go to artist', () => { location.hash = '#/artist/' + t.aid; }],
+    ...(t.aid ? [['user', 'Go to artist', () => { location.hash = '#/artist/' + t.aid; }]] : []),
     ['share', 'Share song', () => shareSong(t)], ...extra];
   openSheet(`<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${art(t)}<span><b>${esc(t.t)}</b><br><small class="muted">${esc(t.a)}</small></span></div>${opts.map((o, i) => `<button class="opt" data-o="${i}">${I(o[0], o[0] === 'heart' && liked)}${esc(o[1])}</button>`).join('')}`);
   $('.sheet-card img, .sheet-card .ph').style.cssText = 'width:52px;height:52px;border-radius:8px;object-fit:cover';
@@ -973,7 +974,7 @@ function syncNp() {
   const rp = $('#np-repeat'); rp.classList.toggle('on', Q.repeat !== 'off'); rp.setAttribute('aria-label', 'Repeat: ' + Q.repeat); rp.dataset.mode = Q.repeat; rp.style.position = 'relative';
   rp.innerHTML = I('repeat') + (Q.repeat === 'one' ? '<small style="position:absolute;font-size:9px;font-weight:800;top:6px;right:6px">1</small>' : '');
   if ($('#np').hidden) return;
-  $('#np-art').src = t.art || '/app/icon-512.png'; $('#np-t').textContent = t.t; $('#np-a').textContent = t.a; $('#np-a').href = '#/artist/' + t.aid;
+  $('#np-art').src = t.art || '/app/icon-512.png'; $('#np-t').textContent = t.t; $('#np-a').textContent = t.a; t.aid ? $('#np-a').href = '#/artist/' + t.aid : $('#np-a').removeAttribute('href');
   $('#np-ctx').textContent = Q.ctx.startsWith('radio') ? 'Song radio' : 'Now playing';
   $('#np').style.setProperty('--npc', `hsl(${hue(t.id)} 45% 22%)`);
   renderSide();

@@ -1,7 +1,7 @@
 // Playlist import. names(): read the song names behind a public link. find(): match a few names to songs Niche can play.
 // Reads only public pages and official APIs; YouTube songs play through the official embed.
 import { nameKey, cleanSong } from './app/core.js';
-import { linkKind, sameSong, sameTitle, songKey, splitArtists } from './app/moves.js';
+import { BADLINK, linkKind, sameSong, sameTitle, songKey, splitArtists } from './app/moves.js';
 import { audius, normList } from './music.js';
 
 const UA = 'NicheApp/1.0 (playlist import)', MAX = 500, DAY = 864e5, UNITS = 1500; // UNITS: YouTube quota imports may use per day (the jobs share the same 10,000)
@@ -59,18 +59,44 @@ async function spotifyApi(env, id) { // used when the owner has a Spotify develo
   if (!r.ok) return null; const p = await r.json(), items = (p.tracks.items || []).filter(i => i.track).map(i => ({ t: s(i.track.name), a: s(i.track.artists.map(x => x.name).join(', ')), d: Math.round((i.track.duration_ms || 0) / 1000) }));
   return { name: s(p.name, 80), items, total: p.tracks.total };
 }
+// the small player page lists up to 100 songs; the full page only 30
+export function readEmbed(html) {
+  const raw = script(html, 'id="__NEXT_DATA__"'), e = raw && ((((JSON.parse(raw).props || {}).pageProps || {}).state || {}).data || {}).entity; if (!e || !Array.isArray(e.trackList)) return null;
+  const items = e.trackList.map(x => ({ t: s(x.title), a: s(String(x.subtitle || '').replace(/\s+/g, ' ')), d: Math.round((+x.duration || 0) / 1000) })).filter(x => x.t);
+  return { name: s(e.name || e.title, 80), items, total: items.length };
+}
+async function spotifyPages(id) {
+  const get = async (path, read) => { try { const w = await page('https://open.spotify.com/' + path + id); return w.ok ? read(await w.text()) : null; } catch { return null; } };
+  const a = await get('embed/playlist/', readEmbed); if (a && a.items.length && a.items.length < 100) return a;
+  const b = await get('playlist/', readSpotify); return a && a.items.length ? { ...a, total: Math.max(a.total, (b || {}).total || 0) } : b;
+}
+async function readDeezer(id) { // Deezer's open API: no key, 100 songs a page
+  const get = async p => { const r = await fetch('https://api.deezer.com/playlist/' + id + p, { headers: { 'user-agent': UA } }), j = await r.json(); return r.ok && !j.error ? j : null; };
+  const p = await get(''), items = []; if (!p) return null;
+  for (let i = 0; i < Math.min(p.nb_tracks || 0, MAX); i += 100) { const l = ((await get(`/tracks?limit=100&index=${i}`)) || {}).data || []; if (!l.length) break; items.push(...l); }
+  return { name: s(p.title, 80), items: items.map(x => ({ t: s(x.title), a: s((x.artist || {}).name), d: +x.duration || 0 })).filter(x => x.t), total: p.nb_tracks || items.length };
+}
+const plain = x => s(String(x || '').replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi, (m, a, b) => { const c = a ? parseInt(a, 16) : +b; return c <= 0x10ffff ? String.fromCodePoint(c) : ''; }).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+export function readTidal(html) { // Tidal's small player page: the first 50 songs, with no count of the rest
+  const slot = (x, n) => (new RegExp('slot="' + n + '"[^>]*>([\\s\\S]*?)</(?:span|time)>').exec(x) || [])[1];
+  const items = html.split('<list-item ').slice(1).map(x => ({ t: plain(slot(x, 'title')), a: plain(slot(x, 'artist')), d: String(slot(x, 'duration') || '').split(':').reduce((n, v) => n * 60 + (+v || 0), 0) })).filter(x => x.t);
+  return items.length ? { name: plain((/class="media-album"[^>]*>([\s\S]*?)<\/h1>/.exec(html) || [])[1]).slice(0, 80), items, total: items.length, ...(items.length >= 50 ? { cut: 1 } : {}) } : null;
+}
 export async function names(env, url) {
   let l = linkKind(url);
   for (let i = 0; l && l.kind === 'short' && i < 3; i++) { const r = await fetch(l.url, { redirect: 'manual', headers: { 'user-agent': UA } }), to = r.headers.get('location'); l = to ? linkKind(new URL(to, l.url).href) : null; }
-  if (!l || !l.kind || l.kind === 'short') return { error: 'Paste a playlist link from Spotify, Apple Music or YouTube Music.', status: 400 };
+  if (!l || !l.kind || l.kind === 'short') return { error: BADLINK, status: 400 };
   let r = null;
   if (l.kind === 'youtube') r = await readYoutube(env, l.id);
+  else if (l.kind === 'tidal') r = await page('https://embed.tidal.com/playlists/' + l.id).then(async w => w.ok ? readTidal(await w.text()) : null).catch(() => null);
+  else if (l.kind === 'deezer') r = await readDeezer(l.id).catch(() => null);
   else {
     if (l.kind === 'spotify' && env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET) r = await spotifyApi(env, l.id).catch(() => null);
-    if (!r) { const w = await page(l.kind === 'spotify' ? 'https://open.spotify.com/playlist/' + l.id : l.url).catch(() => null), html = w && w.ok ? await w.text() : ''; try { r = html && (l.kind === 'spotify' ? readSpotify(html) : readApple(html)); } catch { r = null; } }
+    if (!r && l.kind === 'spotify') r = await spotifyPages(l.id);
+    else if (!r) { const w = await page(l.url).catch(() => null), html = w && w.ok ? await w.text() : ''; try { r = html && readApple(html); } catch { r = null; } }
   }
   if (!r) return CLOSED; if (r.error) return r;
-  return r.items.length ? { from: l.kind, name: r.name, items: r.items.slice(0, MAX), total: r.total } : CLOSED;
+  return r.items.length ? { from: l.kind, name: r.name, items: r.items.slice(0, MAX), total: r.total, ...(r.cut ? { cut: 1 } : {}) } : CLOSED;
 }
 
 const parse = j => { try { return JSON.parse(j); } catch { return null; } };
@@ -80,7 +106,8 @@ const best = (want, l) => l.filter(t => sameSong(want, t)).map(t => [(want.d && 
 // an artist's own channel (handle guess, 1 unit) and its 50 most played videos (1 unit); kept 25 days, so the next import is free
 async function artistVideos(env, an, name, known) {
   let ch = known || '';
-  if (!ch) for (const h of [an, an + 'official', an + 'music']) {
+  const hn = an.replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ł/g, 'l').replace(/đ/g, 'd'); // handles are plain letters: BØRNS -> borns
+  if (!ch) for (const h of [hn, hn + 'official', hn + 'music']) {
     if (!/^[a-z0-9]{2,30}$/.test(h)) break;
     const c = ((await yt(env, 'channels', { part: 'snippet,statistics', forHandle: h })).items || [])[0];
     if (c && nameKey(c.snippet.title) === an && (+c.statistics.subscriberCount || 0) >= 500) { ch = c.id; break; }
