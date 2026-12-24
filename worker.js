@@ -409,6 +409,12 @@ async function api(req, env, url, ctx) {
       await env.DB.prepare('DELETE FROM gems WHERE t < ?').bind(now - 45 * DAY).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
     }
+    if (p === '/api/gems/ytids' && m === 'GET') return json({ ids: (await env.DB.prepare('SELECT id FROM yt').all()).results.map(r => r.id) });
+    if (p === '/api/gems/ytgone' && m === 'POST') { // videos their owners deleted or made private (scripts/yt/alive.mjs)
+      const ids = (Array.isArray(body.ids) ? body.ids : []).filter(x => YT_VID.test(x)).slice(0, 500);
+      if (ids.length) await env.DB.prepare('DELETE FROM yt WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).run();
+      return json({ gone: ids.length });
+    }
     if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${MID.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
     if (p === '/api/gems/hitch' && m === 'GET') return json({ ch: await hitArtists(env, true) });
     if (p === '/api/gems/songs' && m === 'GET') return json({ miss: await missList(env) });
