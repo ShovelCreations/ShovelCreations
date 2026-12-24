@@ -81,7 +81,7 @@ async function readDeezer(id) { // Deezer's open API: no key, 100 songs a page
 const plain = x => s(String(x || '').replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi, (m, a, b) => { const c = a ? parseInt(a, 16) : +b; return c <= 0x10ffff ? String.fromCodePoint(c) : ''; }).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
 export function readTidal(html) { // Tidal's small player page: the first 50 songs, with no count of the rest
   const slot = (x, n) => (new RegExp('slot="' + n + '"[^>]*>([\\s\\S]*?)</(?:span|time)>').exec(x) || [])[1];
-  const items = html.split('<list-item ').slice(1).map(x => ({ t: plain(slot(x, 'title')), a: plain(slot(x, 'artist')), d: String(slot(x, 'duration') || '').split(':').reduce((n, v) => n * 60 + (+v || 0), 0) })).filter(x => x.t);
+  const items = html.split('<list-item ').slice(1).map(x => ({ t: plain(slot(x, 'title')), a: plain(String(slot(x, 'artist') || '').replace(/<\/a>\s*<a/g, '</a>, <a')), d: String(slot(x, 'duration') || '').split(':').reduce((n, v) => n * 60 + (+v || 0), 0) })).filter(x => x.t);
   return items.length ? { name: plain((/class="media-album"[^>]*>([\s\S]*?)<\/h1>/.exec(html) || [])[1]).slice(0, 80), items, total: items.length, ...(items.length >= 50 ? { cut: 1 } : {}) } : null;
 }
 export async function names(env, url) {

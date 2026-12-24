@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meta, app, blend } from '../sticky.js';
+import { meta, app, blend, notSong, talkChannels } from '../sticky.js';
+
+test('notSong: quizzes, lessons and music news out, real songs stay', () => {
+  for (const t of ['Guess The Queen Song in 0.5 Seconds #queen', 'Making a song from scratch in Ableton #edm', 'How to make HOUSE using your voice', '10 Rock Songs That Helped Bring Heavy Metal to the Mainstream', 'Top 7 male metalcore singers, at the end of 2026', 'The Story Behind the Song “Zombie”']) assert.ok(notSong(t, 'X'), t);
+  assert.ok(notSong('Ave Maria', 'Virgin Mary Prayer Songs'));
+  for (const t of ['Like a Prayer', 'Guess I’m in Love', 'My Love Story', 'Secrets', '21 Guns', 'Top of the World', 'How to Save a Life', 'Best Song Ever', '99 Problems']) assert.ok(!notSong(t, 'X'), t);
+  assert.deepEqual([...talkChannels([{ ch: 'a', t: 'Guess the song' }, { ch: 'a', t: 'Music quiz 2' }, { ch: 'b', t: 'Guess the song' }, { ch: 'b', t: 'Rain' }])], ['a']);
+});
 
 test('meta: loved, shared song beats an ignored one', () => {
   const hit = meta({ views: 20000, likes: 1600, comments: 200, subs: 800, days: 10 });

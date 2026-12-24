@@ -25,3 +25,14 @@ export function blend(base, ev, k = 20) {
   const a = ev ? app(ev) : null;
   return a == null ? base : Math.round(10 * (base * k + a * ev.starts) / (k + ev.starts)) / 10;
 }
+
+// Uploads that are not songs: loops, mixes, quizzes, lessons, music news and prayer channels
+const BAD = /#shorts|full album|\bmix\b|compilation|\bhours?\b|podcast|tutorial|reaction|\blive\b|type beat|slowed|reverb|sped up|nightcore|karaoke|lyrics? video|1 hour|playlist|effects?\b|sponsored|logo|cocomelon|csupo|nursery|kids? songs?|preview \d|8d audio|bass boosted|\bprayer song\b|\brosary\b/i;
+const TALK = /\bguess (?:the|this|that)\b|\bquiz\b|\bfrom scratch\b|\bhow to (?:make|write|sing|play|produce|mix)\b|\btop \d+\b.*\b(?:songs?|singers?|anthems?|vocalists?|bands?|hits|artists?|countdown|drummers?|guitarists?)\b|\b\d+ (?:\w+ ){0,3}(?:songs|vocalists|singers|bands|artists)\b|#1 hits?\b|hit #1|\branked\b|#ranking|\b(?:story|secrets?|truth|meaning) (?:behind|of the song)\b|\bnew music friday\b|who will be the|\bbest moments\b|\bthe song that\b|became an?\b.*\banthem|changed .*\bcareer\b|would an? .*\bsign\b/i;
+const TALKER = /\bprayers?\b|\bfacts\b|\bquiz|\btutorials?\b|\bpodcast\b|\branker\b/i;
+export const notSong = (t, cn) => BAD.test(t || '') || TALK.test(t || '') || TALKER.test(cn || '');
+// A channel with 2+ talk videos is about music, not a musician: drop all of it
+export function talkChannels(rows) {
+  const n = {}; for (const r of rows) if (TALK.test(r.t || '')) n[r.ch] = (n[r.ch] || 0) + 1;
+  return new Set(rows.filter(r => n[r.ch] > 1 || TALKER.test(r.cn || '')).map(r => r.ch));
+}

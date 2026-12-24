@@ -51,6 +51,7 @@ test('reads the song list inside Spotify and Apple Music pages', () => {
   assert.deepEqual(readEmbed(em), { name: 'Mix', total: 1, items: [{ t: 'One', a: 'A, B', d: 199 }] }); assert.equal(readEmbed('<html></html>'), null);
   const ti = '<h1 class="media-album" title="x"><a href="#">Pop &amp; More</a></h1><list-item role="listitem"><span slot="title">Don&#39;t</span><span slot="artist"><a href="#">A</a>, <a href="#">B</a></span><time slot="duration">3:29</time></list-item>';
   assert.deepEqual(readTidal(ti), { name: 'Pop & More', total: 1, items: [{ t: "Don't", a: 'A, B', d: 209 }] }); assert.equal(readTidal('<html></html>'), null);
+  assert.equal(readTidal(ti.replace('</a>, <a', '</a><a')).items[0].a, 'A, B'); // Tidal often leaves the comma out
   assert.equal(linkKind('https://tidal.com/browse/playlist/36ea71a8-445e-41a4-82ab-6628c581535d').kind, 'tidal');
   assert.equal(readSpotify('<html></html>'), null); assert.equal(readApple('<html></html>'), null);
 });

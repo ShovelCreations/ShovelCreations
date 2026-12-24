@@ -3,7 +3,7 @@
 // SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY (imports). Vars: GOOGLE_CLIENT_ID. D1: DB.
 // Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
-import { meta as stickyMeta, blend } from './sticky.js';
+import { meta as stickyMeta, blend, notSong } from './sticky.js';
 import { audius, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
@@ -416,7 +416,7 @@ async function api(req, env, url, ctx) {
     if (p === '/api/gems/hits' && m === 'POST') return json(await loadHits(env, body, DAY));
     if (p === '/api/gems/yt' && m === 'POST') { // rows from scripts/yt/pull.mjs: public stats only, score computed here
       const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0));
-      const rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && num(r.views) <= MID.plays && num(r.subs) <= MID.followers).slice(0, 50);
+      const rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && !notSong(r.t, r.cn) && num(r.views) <= MID.plays && num(r.subs) <= MID.followers).slice(0, 50);
       if (!rows.length) return json({ loaded: 0 });
       const evs = Object.fromEntries((await env.DB.prepare(`SELECT * FROM ev WHERE id IN (${rows.map(() => '?').join(',')})`).bind(...rows.map(r => 'yt' + r.vid)).all()).results.map(e => [e.id, e]));
       const st = env.DB.prepare('INSERT INTO yt(id, ch, genre, j, meta, sticky, views, subs, t) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET j=excluded.j, genre=excluded.genre, meta=excluded.meta, sticky=excluded.sticky, views=excluded.views, subs=excluded.subs');
