@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import * as M from '../music.js';
 
 const raw = (id, o = {}) => ({ id, title: 'Song ' + id, duration: 200, genre: 'House', mood: 'Cool', tags: 'a,b', is_streamable: true, user: { id: 'u1', name: 'Art' }, artwork: { '480x480': 'https://n1.example/content/baeaaaiqsebdgogydbrdwsbkj6w2k2y77o/480x480.jpg', mirrors: ['https://n2.example', 'javascript:x'] }, ...o });
+test('ads posted as songs are dropped with everything else their poster has; real titles stay', () => {
+  for (const t of ['Buy Old Gmail Accounts', '7 Critical Seller Questions Before You Buy Facebook Aged Account', '10 Recommended Factors to Review Before You Buy Telegram Account', 'IG Accounts for Sale With Followers', 'Top 7 Sites to Buy Apple ID Accounts Aged & Verified', 'Top-Rated Platforms to Buy Personal Verified PayPal Acc in 2026']) assert.ok(M.isAd(t, 'X'), t);
+  for (const t of ['Bank Account', 'Buy My Servant', 'Dreams that money can buy', 'Instagram', 'Coke Seller (WIP)', 'WE SELL YOUR DREAMS', 'shygirl - coochie (two step verified)', 'Place to Be', 'Google Me', 'Followers']) assert.ok(!M.isAd(t, 'X'), t);
+  const l = [raw('A1'), raw('B1', { title: 'Buy Verified Binance Accounts', user: { id: 's', name: 'S' } }), raw('B2', { title: 'Silver', user: { id: 's', name: 'S' } })];
+  assert.deepEqual(M.normList(l).map(t => t.id), ['A1']);
+  assert.equal(M.nicheList([raw('C1', { duration: 26 })]).length, 0);
+});
 test('normTrack keeps needed fields, drops gated/unstreamable', () => {
   assert.deepEqual(M.normTrack(raw('A1')), { id: 'A1', t: 'Song A1', a: 'Art', aid: 'u1', art: '/api/m/art/baeaaaiqsebdgogydbrdwsbkj6w2k2y77o/480x480?h=n1.example,n2.example', d: 200, g: 'House', m: 'Cool', tags: ['a', 'b'], p: 0, f: 0 });
   assert.equal(M.normTrack(raw('A2', { is_streamable: false })), null);

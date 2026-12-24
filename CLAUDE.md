@@ -13,7 +13,7 @@
 
 ## Structure map
 - worker.js, hits.js, songs.js, moves.js, music.js, sticky.js, niche-core.js, config.js, logos.js
-- app/: app.js, core.js, moves.js, app.css, sw.js; scripts/yt/: hits.mjs, artists.mjs, pull.mjs, songs.mjs, lists.mjs; e2e/niche.spec.js
+- app/: app.js, core.js, moves.js, app.css, sw.js; scripts/yt/: hits.mjs, artists.mjs, pull.mjs, alive.mjs, songs.mjs, lists.mjs; e2e/niche.spec.js
 - index.html, privacy.html, terms.html, legal.css, manifest.webmanifest, icon.svg, og.png
 - schema.sql
 - tests/: core.test.js, hits.test.mjs, moves.test.mjs, songs.test.mjs

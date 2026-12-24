@@ -470,7 +470,7 @@ function viewHome(main) {
     const known = rankRecs(hs, S.data, 60, { fresh: true, jitter: .6, drop: .03 }), l = blendMix(known, rankRecs(cleanFinds(ts, S.data), S.data, 40, MIX), hitShare(S.data), 40, hitsFirst(S.data)); S.lists.made = l;
     put('h-made', `<button class="btn mix-play" id="mix-play">${I('play')}Play my mix</button>` + cardRow('Made for you', l, 'made')); const mp = $('#mix-play', main); if (mp) mp.onclick = () => playList(l, 0, 'made');
     const top = new Set(l.slice(0, 12).map(t => t.id)), h = known.filter(t => !top.has(t.id)); S.lists.hits = h; if (h.length >= 4) put('h-hits', cardRow('Hits for you', h, 'hits'));
-    const n= newArtists(ts, S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); })
+    const n= newArtists(cleanFinds(ts, S.data), S.data, 12, new Set(l.slice(0, 10).map(t => t.id))); S.lists.newa = n; if (n.length >= 3) put('h-new', cardRow('New artists for you', n, 'newa')); })
     .catch(e => { const el = $('#h-made', main); if (el) oops(el, e, () => viewHome(main)); });
   if (S.user && S.user.owner) getTracks('/api/m/orb').then(ts => { S.lists.orb = ts; if (ts.length) put('h-orb', cardRow('OrbBeat · your channel', ts, 'orb')); }).catch(() => {});
   const seed = S.data.likes[ROT % Math.min(5, S.data.likes.length || 1)];

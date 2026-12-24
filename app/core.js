@@ -178,7 +178,7 @@ export const MIX = { fresh: true, explore: 0.6, jitter: 1 };
 export function newArtists(tracks, d, n = 12, skip = new Set()) {
   const w = taste(d), known = knownArtists(d), liked = new Set((d.likes || []).map(t => t.id)), seen = new Set();
   return tracks.filter(t => t.aid && !known.has(t.aid) && !liked.has(t.id) && !skip.has(t.id)).map((t, i) => ({ t, s: scoreTrack(w, t) - i / 1000 }))
-    .sort((x, y) => y.s - x.s).filter(({ t }) => !seen.has(t.aid) && seen.add(t.aid)).slice(0, n).map(x => x.t);
+    .sort((x, y) => y.s - x.s).filter(({ t }) => { const k = nameKey(t.a) || t.aid; return !seen.has(t.aid) && !seen.has(k) && seen.add(t.aid).add(k); }).slice(0, n).map(x => x.t);
 }
 // mood chips for search: the listener's own top moods first, then the rest (Audius mood names)
 export const MOODS = ['Peaceful', 'Upbeat', 'Energizing', 'Romantic', 'Melancholy', 'Easygoing', 'Fiery', 'Cool', 'Sentimental', 'Empowering', 'Aggressive', 'Brooding', 'Sensual', 'Yearning', 'Tender', 'Excited', 'Gritty', 'Defiant', 'Sophisticated', 'Stirring', 'Rowdy', 'Serious'];

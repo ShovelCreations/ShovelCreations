@@ -11,9 +11,14 @@ export function artUrl(art) {
   return `/api/m/art/${m[2]}/${m[3]}?h=${hosts.join(',')}`;
 }
 
+// Audius gets hundreds of ads a day posted as songs ("Buy Old Gmail Accounts"): drop them and everyone who posts them
+const NET = 'gmail|facebook|fb|instagram|ig|tiktok|telegram|twitter|linkedin|tinder|snapchat|discord|apple id|icloud|paypal|cash ?app|payoneer|skrill|stripe|kucoin|binance|bybit|kraken|coinbase|noones|oracle cloud|yelp|trustpilot|google';
+const AD = new RegExp(`\\b(?:buy|buying|purchase|purchasing|sell|selling|for sale)\\b.*\\b(?:accounts|acc|followers|subscribers|reviews|licen[cs]es)\\b|\\b(?:buy|buying|purchase)\\b.*\\b(?:${NET})\\b|\\baccounts for sale\\b|\\b(?:${NET})\\b.*\\b(?:accounts?|acc?|reviews|profiles)\\b|\\b(?:aged|verified) (?:${NET})\\b|\\b(?:sites|websites|marketplaces|platforms|places) (?:to|for) (?:buy|purchas|sell)|\\b(?:customer (?:service|support|care)|toll[- ]free|helpline|support) (?:phone )?number\\b|\\bkyc\\b|\\bsmm|seo ?shop|digital marketing|happyscribe|ttsmaker|\\bsperm\\b`, 'i');
+export const isAd = (title, artist) => AD.test(title || '') || AD.test(artist || '');
+
 // keep only what the app needs; drop gated or unstreamable tracks
 export function normTrack(t) {
-  if (!t || !t.id || !t.title || t.is_streamable === false || t.is_stream_gated || t.is_delete || t.is_unlisted) return null;
+  if (!t || !t.id || !t.title || t.is_streamable === false || t.is_stream_gated || t.is_delete || t.is_unlisted || isAd(t.title, t.user && t.user.name)) return null;
   return {
     id: String(t.id), t: String(t.title).slice(0, 200), a: String((t.user && t.user.name) || 'Unknown').slice(0, 120),
     aid: String((t.user && t.user.id) || ''), art: artUrl(t.artwork), d: Number(t.duration) || 0,
@@ -22,15 +27,15 @@ export function normTrack(t) {
   };
 }
 export const normList = arr => {
-  const seen = new Set(), out = [];
-  for (const x of arr || []) { const n = normTrack(x); if (n && !seen.has(n.id)) { seen.add(n.id); out.push(n); } }
+  const seen = new Set(), out = [], sellers = new Set((arr || []).filter(x => x && x.user && isAd(x.title, x.user.name)).map(x => String(x.user.id)));
+  for (const x of arr || []) { const n = normTrack(x); if (n && !sellers.has(n.aid) && !seen.has(n.id)) { seen.add(n.id); out.push(n); } }
   return out;
 };
 // the niche rule: no artist over 100k followers, no song over 1M plays, in any discovery feed or the gems catalog
 export const MID = { followers: 1e6, plays: 1e7 }; // YouTube finds: small and mid-size artists
 export const NICHE = { followers: 100000, plays: 1000000 };
 export const isNiche = t => !!t && (t.p || 0) <= NICHE.plays && (t.f || 0) <= NICHE.followers;
-export const nicheList = arr => normList(arr).filter(isNiche);
+export const nicheList = arr => normList(arr).filter(t => isNiche(t) && !(t.d > 0 && t.d < 40) && !/podcast|spoken|audiobook/i.test(t.g)); // under 40 s is a clip or an ad, not a song
 export const streamUrl = id => `${API}/tracks/${encodeURIComponent(id)}/stream?app_name=${APP}`;
 
 // radio: same artist + same genre/mood + matching tags, seed first, no repeats, artists spread out

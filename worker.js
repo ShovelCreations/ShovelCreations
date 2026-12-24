@@ -4,7 +4,7 @@
 // Optional: STRIPE_SECRET_KEY (sk_test_ on preview) + STRIPE_WEBHOOK_SECRET (donations).
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
 import { meta as stickyMeta, blend, notSong } from './sticky.js';
-import { audius, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
+import { audius, isAd, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
 import { loadSongs, missList, tiktokList, risingList, weave2, bookSearch, bookTrack, bookCh } from './songs.js';
@@ -399,7 +399,7 @@ async function api(req, env, url, ctx) {
     if (!env.GEMS_KEY || k.length !== env.GEMS_KEY.length || await sha256(k) !== await sha256(env.GEMS_KEY)) return json({ error: 'not found' }, 404);
     if (p === '/api/gems/ids' && m === 'GET') return json({ ids: (await env.DB.prepare('SELECT id FROM gems').all()).results.map(r => r.id) });
     if (p === '/api/gems/load' && m === 'POST') {
-      const small = r => (Number(r.plays) || 0) <= NICHE.plays && (Number(r.raw.user && r.raw.user.follower_count) || 0) <= NICHE.followers;
+      const small = r => !isAd(r.raw.title, r.raw.user && r.raw.user.name) && (Number(r.plays) || 0) <= NICHE.plays && (Number(r.raw.user && r.raw.user.follower_count) || 0) <= NICHE.followers;
       const now = Date.now(), rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && TRACK_ID.test(String(r.id)) && r.raw && typeof r.raw === 'object' && small(r)).slice(0, 500);
       const n = x => Math.max(0, Math.min(100, Number(x) || 0));
       const st = env.DB.prepare('INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES(?,?,?,?,?,?,?,?)');
