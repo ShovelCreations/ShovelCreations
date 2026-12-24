@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mixBook, weave2, missKey } from '../songs.js';
 import { pick } from '../moves.js';
+import { NOW, TIKTOK, isNow } from '../scripts/yt/lists.mjs';
+test('right now = new song, or many more lists of today than all-time ones', () => {
+  assert.equal(isNow(28, 34, 2025, 2026), true); assert.equal(isNow(35, 16, 2015, 2026), true); // NO BATIDAO, Lush Life
+  assert.equal(isNow(7, 9, 2011, 2026), false); assert.equal(isNow(2, 0, 2026, 2026), false); assert.equal(isNow(5, 6, 2094, 2026), false);
+});
+test('viral lists cover this year, Shorts and Reels', () => {
+  const y = String(new Date().getUTCFullYear()); assert.ok(NOW.includes('tiktok viral ' + y)); assert.ok(NOW.some(q => /shorts/.test(q))); assert.ok(NOW.some(q => /reels/.test(q)));
+  for (const l of [NOW, TIKTOK]) assert.equal(new Set(l).size, l.length);
+});
 test('pick finds the right video of an artist, not covers, live cuts or shorts', () => {
   const l = [['v1', 'Øneheart - snowfall (Official Audio)', 'c'], ['v2', 'snowfall #shorts', 'c'], ['v3', 'snowfall (Live)', 'c'], ['v4', 'apathy', 'c'], ['v5', 'Snowfall (Slowed)', 'c']];
   assert.deepEqual(pick('Snowfall', 'Øneheart', l).map(x => x.vid), ['v1']);

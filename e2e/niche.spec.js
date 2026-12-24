@@ -453,6 +453,8 @@ test('move playlists: import a list, a file and an Apple Music link, then export
   // artists with under 1M followers get their own row
   await expect(page.locator('#h-mid h2')).toHaveText('Rising artists');
   await page.locator('#h-mid').scrollIntoViewIfNeeded(); await page.waitForTimeout(1200); await shot('rising');
+  // new on TikTok and Shorts, and viral songs by artists under 1M followers
+  for (const [id, h] of [['vs', 'Viral songs, small artists'], ['vn', 'Viral right now']]) { await expect(page.locator(`#h-${id} h2`)).toHaveText(h); expect(await page.locator(`#h-${id} .card`).count()).toBeGreaterThan(9); await page.locator('#h-' + id).scrollIntoViewIfNeeded(); await page.waitForTimeout(1200); await shot('viral-' + id); }
   // songs people know from TikTok (the song book)
   await expect(page.locator('#h-tt h2')).toHaveText('Big on TikTok'); expect(await page.locator('#h-tt .card').count()).toBeGreaterThan(9);
   await page.locator('#h-tt').scrollIntoViewIfNeeded(); await page.waitForTimeout(1200); await shot('tiktok');

@@ -444,7 +444,7 @@ function viewHome(main) {
   const g = q.g;
   const dark = document.documentElement.dataset.theme === 'dark';
   main.innerHTML = `<div class="view-h"><h1>${greet}</h1><button class="theme-btn" id="theme-btn" aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}">${dark ? SUN : MOON}</button></div>${verifyBanner()}${getBanner()}<div id="h-pl"></div>
-    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-more"></div><div id="h-hits"></div>${tossCta}<div id="h-new"></div><div id="h-tt"></div><div id="h-mid"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
+    <div id="h-made">${'<section class="row"><h2>Made for you</h2>' + loading(6) + '</section>'}</div><div id="h-more"></div><div id="h-hits"></div>${tossCta}<div id="h-vs"></div><div id="h-new"></div><div id="h-vn"></div><div id="h-tt"></div><div id="h-mid"></div><div id="h-orb"></div><div id="h-gems"></div><div id="h-yt"></div><div id="h-jm"></div><div id="h-recent"></div><div id="h-because"></div><div id="h-party"></div><div id="h-genres"></div><div id="h-chill"></div><div id="h-trend"></div>`;
   bindVerify(main);
   const gx = $('#get-x', main); if (gx) gx.onclick = () => { localStorage.setItem('niche:getx', '1'); gx.parentElement.remove(); };
   $('#theme-btn', main).onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); route(); };
@@ -485,6 +485,7 @@ function viewHome(main) {
   getTracks('/api/m/yt?genre=' + encodeURIComponent(g[0] || '') + '&r=' + ROT).then(ts => ts.length >= 3 || !g[0] ? ts : getTracks('/api/m/yt?r=' + ROT))
     .then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 4 }); S.lists.yt = l; if (l.length >= 3) put('h-yt', cardRow('Catchy new finds on YouTube', l, 'yt')); }).catch(() => {});
   getTracks('/api/m/mid?g=' + encodeURIComponent(g.slice(0, 4).join(',')) + '&r=' + ROT).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: .6 }); S.lists.mid = l; if (l.length >= 4) put('h-mid', cardRow('Rising artists', l, 'mid')); }).catch(() => {}); // under 1M followers
+  for (const [k, u, title] of [['vs', '?small=1&r=', 'Viral songs, small artists'], ['vn', '?r=', 'Viral right now']]) getTracks('/api/m/viral' + u + ROT).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 2 }); S.lists[k] = l; if (l.length >= 4) put('h-' + k, cardRow(title, l, k)); }).catch(() => {}); // TikTok and YouTube Shorts
   getTracks('/api/m/tiktok?r=' + ROT).then(ts => { const l = rankRecs(ts, S.data, 20, { fresh: true, jitter: 2 }); S.lists.tt = l; if (l.length >= 4) put('h-tt', cardRow('Big on TikTok', l, 'tt')); }).catch(() => {});
   getTracks('/api/m/trending').then(ts => { S.lists.trend = ts; put('h-trend', cardRow('Trending now', ts, 'trend', '#/genre/')); }).catch(() => {});
   for (const [k, sort] of [['gems', 'catchy'], ['party', 'party'], ['chill', 'chill']]) {

@@ -1,14 +1,14 @@
 // The song book: finds the official YouTube video of songs people really put in playlists, so imports match more and Home can show
 // "Big on TikTok" and more artists under 1M followers. Names come from public playlists (lists.mjs) and from songs an import could not find.
 // Each song is only taken from the artist's own channels (own, VEVO or Topic). Metadata only; played through the official YouTube embed.
-// Runs daily from .github/workflows/songs.yml, a quarter of the artists each day. DRY=1 measures and sends nothing. Always writes songs.json.
+// Runs daily from .github/workflows/songs.yml: new songs first (viral and small artists on top), and every song it already has is checked again. DRY=1 measures and sends nothing. Always writes songs.json.
 import fs from 'node:fs';
-import { gather, TIKTOK, INDIE, HITS } from './lists.mjs';
+import { gather, fans, isNow, NOW, PICKS, TIKTOK, INDIE, HITS } from './lists.mjs';
 import { cleanSong, nameKey, topicGenre } from '../../app/core.js';
 import { sameTitle, songKey, splitArtists } from '../../app/moves.js';
 const KEY = process.env.YOUTUBE_API_KEY, GEMS = process.env.GEMS_KEY, BASE = process.env.BASE_URL || 'https://niche-app.zingerergie.workers.dev', DRY = process.env.DRY === '1';
 if (!KEY || !GEMS) { console.error('need YOUTUBE_API_KEY and GEMS_KEY'); process.exit(1); }
-const MAX = +(process.env.UNITS || 3500), SEARCHES = +(process.env.SEARCHES || 35), PARTS = +(process.env.PARTS || 4), day = Math.floor(Date.now() / 864e5); // searches have their own limit: 100 a day for all jobs
+const MAX = +(process.env.UNITS || 5000), SEARCHES = +(process.env.SEARCHES || 35), ARTISTS = +(process.env.ARTISTS || Math.floor(MAX / 7)), DAY = 864e5; // searches have their own limit: 100 a day for all jobs
 const BAD = /#?shorts\b|full album|\bhours?\b|tutorial|reaction|type beat|slowed|sped up|nightcore|karaoke|teaser|trailer|interview|behind the scenes|dance practice|snippet|preview|8d audio|made famous|tribute/i;
 let units = 0, searches = 0;
 async function yt(path, q) {
@@ -24,15 +24,25 @@ const pool = async (list, n, fn) => { const q = list.slice(); await Promise.all(
 const chunk = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 
 // 1) songs we want
-const want = new Map(), add = (x, tag) => { const an = nameKey(x.a), k = songKey(x.t), id = an + '|' + k, o = want.get(id); if (!an || !k || BAD.test(x.t) || /^(various ?artists|promotingsounds|unknown)/.test(an)) return; if (o) { o.tags.add(tag); o.n = Math.max(o.n, x.n); o.ai = o.ai || x.ai; } else want.set(id, { t: x.t, a: x.a, an, k, d: x.d || 0, ai: x.ai || 0, n: x.n, tags: new Set([tag]) }); };
-const miss = await own('/api/gems/songs').then(r => r.miss).catch(e => { if (!DRY) throw e; console.log('no miss list:', e.message); return []; });
+const want = new Map(), add = (x, tag) => { const an = nameKey(x.a), k = songKey(x.t), id = an + '|' + k, o = want.get(id); if (!an || !k || BAD.test(x.t) || /^(various ?artists|promotingsounds|unknown)/.test(an)) return; if (o) { o.tags.add(tag); o.n = Math.max(o.n, x.n); o.r = Math.max(o.r, x.r || 0); o.ai = o.ai || x.ai; } else want.set(id, { t: x.t, a: x.a, an, k, d: x.d || 0, ai: x.ai || 0, n: x.n, r: x.r || 0, tags: new Set([tag]) }); };
+const { miss, tried } = await own('/api/gems/songs'), held = [], last = new Map(tried);
+for (let q = ''; q !== null;) { const r = await own('/api/gems/songs?held=1' + q); held.push(...r.rows); q = r.next ? `&an=${encodeURIComponent(r.next[0])}&k=${encodeURIComponent(r.next[1])}` : null; }
+if (process.env.GITHUB_EVENT_NAME === 'schedule' && Date.now() - Math.max(0, ...held.map(h => h.at)) < 6 * 36e5) { console.log('already ran today'); process.exit(0); } // a run by hand used today's quota
 for (const x of miss) add({ ...x, a: x.a.split(/\s*[,;]\s*/)[0], n: 1 }, 'miss');
-for (const [q, tag, min] of [[TIKTOK, 'tiktok', 3], [INDIE, 'indie', 3], [HITS, 'hits', 4]]) for (const x of await gather(q, { min })) add(x, tag);
+const cnt = { now: new Map(), tiktok: new Map(), indie: new Map(), hits: new Map() };
+for (const x of PICKS) add(x, 'tiktok');
+for (const [q, tag, o] of [[NOW, 'now', { min: 3, per: 20, small: 600 }], [TIKTOK, 'tiktok', { min: 3, small: 900 }], [INDIE, 'indie', { min: 3 }], [HITS, 'hits', { min: 4 }]]) for (const x of await gather(q, o)) { add(x, tag); cnt[tag].set(nameKey(x.a) + '|' + songKey(x.t), x); }
+for (const [id, w] of want) if (w.tags.has('now')) { const x = cnt.now.get(id); w.tags.add('tiktok'); if (!x || !isNow(x.n, (cnt.tiktok.get(id) || { n: 0 }).n, x.y)) w.tags.delete('now'); }
+for (const h of held) { // already found: no new search, only a check that the video still works
+  const id = h.an + '|' + h.k, w = want.get(id) || { t: h.t, a: h.a, an: h.an, k: h.k, d: 0, ai: 0, n: h.n, r: 0, tags: new Set([h.tag === 'now' ? 'tiktok' : h.tag || 'hits']) };
+  w.held = h; w.c = [h.vid]; want.set(id, w);
+}
 const by = new Map(); for (const w of want.values()) { const a = by.get(w.an) || { an: w.an, name: w.a, ai: 0, ch: new Map(), w: [] }; a.ai = a.ai || w.ai; a.w.push(w); by.set(w.an, a); }
-const part = an => [...an].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PARTS;
-const arts = [...by.values()].filter(a => part(a.an) === day % PARTS || a.w.some(w => w.tags.has('miss'))).sort((x, y) => Math.max(...y.w.map(w => w.n)) - Math.max(...x.w.map(w => w.n)));
+const small = new Set(); await Promise.all([...by.values()].filter(a => a.ai && a.w.some(w => !w.c && w.tags.has('tiktok'))).map(async a => { const f = await fans(a.ai); if (f && f < 5e5) small.add(a.an); })); // viral songs by small artists go first
+const worth = a => Math.max(...a.w.filter(w => !w.c).map(w => w.n + w.r * 2 + (w.tags.has('miss') ? 50 : w.tags.has('tiktok') ? 6 : 0))) + (small.has(a.an) ? 15 : 0) - (last.has(a.an) ? 40 : 0); // never tried comes first
+const todo = [...by.values()].filter(a => a.w.some(w => !w.c) && (!(Date.now() - last.get(a.an) < 10 * DAY) || a.w.some(w => !w.c && w.tags.has('miss')))), arts = todo.sort((x, y) => worth(y) - worth(x)).slice(0, ARTISTS);
 const mine = arts.flatMap(a => a.w), found = l => l.filter(w => w.c && w.c.length).length, say = s => console.log(`${s}: ${found(mine)} of ${mine.length} songs, units ${units}, searches ${searches}`);
-console.log(`want ${want.size} songs by ${by.size} artists, today ${mine.length} by ${arts.length}, missed imports ${miss.length}`);
+console.log(`want ${want.size} songs by ${by.size} artists, have ${held.length}, to do ${todo.length} artists (${small.size} small and viral), today ${mine.length} songs by ${arts.length}, missed imports ${miss.length}`);
 
 // 2) channels: Wikidata (free, joined on the Deezer artist id), then handle guesses
 for (const l of chunk(arts.filter(a => a.ai), 200)) {
@@ -97,23 +107,27 @@ while (searches < SEARCHES) {
 say('after search');
 
 // 6) check each video and keep the best one per song
+for (const h of held) seen.set(h.vid, h.ch);
 const info = new Map(), ids = [...seen.keys()];
 await Promise.all(chunk(chunk(ids, 50), Math.max(1, Math.ceil(ids.length / 300))).map(async g => { for (const l of g) { units = Math.min(units, MAX - 1); const r = await yt('videos', { part: 'snippet,statistics,contentDetails,status,topicDetails', id: l.join(','), maxResults: '50' }).catch(e => { console.log(e.message); return {}; }); for (const v of r.items || []) info.set(v.id, v); } }));
-const rows = [], why = {};
-for (const a of arts) for (const w of a.w) {
+const subs = new Map(); await Promise.all(chunk([...new Set([...info.values()].map(v => v.snippet.channelId))], 50).map(async l => { units = Math.min(units, MAX - 1); const r = await yt('channels', { part: 'statistics', id: l.join(','), maxResults: '50' }).catch(e => { console.log(e.message); return {}; }); for (const c of r.items || []) subs.set(c.id, +c.statistics.subscriberCount || 0); }));
+const rows = [], why = {}, todays = new Set(arts);
+for (const a of by.values()) for (const w of a.w) {
+  if (!todays.has(a) && !w.held) continue;
   const l = (w.c || []).map(id => info.get(id)).filter(v => {
-    const s = (v || {}).status || {}, cd = (v || {}).contentDetails || {}, rr = cd.regionRestriction || {}, d = secs(cd.duration), no = !v ? 'gone' : !s.embeddable ? 'no embed' : s.privacyStatus !== 'public' ? 'private' : (cd.contentRating || {}).ytRating ? 'age limit' : d < 60 || d > 720 ? 'length' : (rr.blocked || []).includes('US') || (rr.allowed && !rr.allowed.includes('US')) ? 'blocked in US' : '';
+    const s = (v || {}).status || {}, cd = (v || {}).contentDetails || {}, rr = cd.regionRestriction || {}, d = secs(cd.duration), no = !v ? 'gone' : !s.embeddable ? 'no embed' : s.privacyStatus !== 'public' ? 'private' : (cd.contentRating || {}).ytRating ? 'age limit' : d < 45 || d > 720 ? 'length' : (rr.blocked || []).includes('US') || (rr.allowed && !rr.allowed.includes('US')) ? 'blocked in US' : '';
     if (no) why[no] = (why[no] || 0) + 1; return !no;
   }).map(v => { const d = secs(v.contentDetails.duration), n = +(v.statistics || {}).viewCount || 0; return { v, d, n, s: Math.log10(n + 1) * 10 - (w.d ? Math.min(40, Math.abs(w.d - d)) : 0) }; }).sort((x, y) => y.s - x.s);
   const b = l[0]; if (!b) continue;
-  rows.push({ vid: b.v.id, ch: b.v.snippet.channelId, an: w.an, k: w.k, t: w.t, a: w.a, d: b.d, g: topicGenre((b.v.topicDetails || {}).topicCategories), views: b.n, f: Math.max(0, ...a.ch.values()), n: w.n, tag: w.tags.has('tiktok') ? 'tiktok' : w.tags.has('indie') ? 'indie' : '' });
+  const big = todays.has(a) && a.ai ? await fans(a.ai) : 0; // a Topic channel has few subscribers even for a star, so Deezer's count helps
+  rows.push({ vid: b.v.id, ch: b.v.snippet.channelId, an: w.an, k: w.k, t: w.t, a: w.a, d: b.d, g: topicGenre((b.v.topicDetails || {}).topicCategories), views: b.n, f: Math.max(subs.get(b.v.snippet.channelId) || 0, big, w.held ? w.held.f : 0, ...a.ch.values()), n: w.n, tag: w.tags.has('now') ? 'now' : w.tags.has('tiktok') ? 'tiktok' : w.tags.has('indie') ? 'indie' : '' });
 }
-const chans = arts.filter(a => a.ch.size).map(a => ({ an: a.an, ch: top(a), tp: a.tp, n: a.l.size, l: JSON.stringify([...a.l.values()].filter(x => !/#?shorts\b/i.test(x[1])).slice(0, 350)) }));
+const chans = arts.filter(a => a.ch.size || !full).map(a => ({ an: a.an, ch: top(a), tp: a.tp, n: a.l.size, l: JSON.stringify([...a.l.values()].filter(x => !/#?shorts\b/i.test(x[1])).slice(0, 350)) }));
 fs.writeFileSync('songs.json', JSON.stringify({ rows, chans }));
 const rate = (n, f) => { const l = mine.filter(f), got = new Set(rows.map(r => r.an + '|' + r.k)); console.log(`${n}: ${l.filter(w => got.has(w.an + '|' + w.k)).length} of ${l.length}`); };
-console.log('refused', JSON.stringify(why)); rate('all', () => true); for (const t of ['tiktok', 'indie', 'hits', 'miss']) rate(t, w => w.tags.has(t));
+console.log('refused', JSON.stringify(why)); rate('all', () => true); for (const t of ['now', 'tiktok', 'indie', 'hits', 'miss']) rate(t, w => w.tags.has(t));
 console.log('artists under 1M:', new Set(rows.filter(r => r.f > 0 && r.f <= 1e6).map(r => r.an)).size, 'units', units, 'searches', searches);
 console.log('not found:', mine.filter(w => !w.c).slice(0, 60).map(w => `${w.a} - ${w.t} (${by.get(w.an).ch.size})`).join('; '));
 console.log(rows.filter((_, i) => i % Math.ceil(rows.length / 40) === 0).map(r => `${r.a} | ${r.t} | ${r.g} | ${r.f} | ${r.tag} | ${r.vid}`).join('\n'));
 if (!DRY) { let n = 0; for (const l of chunk(chans, 6)) await own('/api/gems/songs', { chans: l }); for (const l of [...chunk(rows, 50), []]) n += (await own('/api/gems/songs', { rows: l, last: !l.length })).loaded; console.log('loaded', n, 'artists', chans.length); }
-if (rows.length < 50 && PARTS === 4) { console.error('too few songs'); process.exit(1); }
+if (rows.length < 50) { console.error('too few songs'); process.exit(1); }
