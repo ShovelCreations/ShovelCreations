@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS yt(id TEXT PRIMARY KEY, ch TEXT, genre TEXT, j TEXT, 
 CREATE INDEX IF NOT EXISTS yt_genre ON yt(genre, sticky);
 CREATE INDEX IF NOT EXISTS yt_ch ON yt(ch);
 CREATE INDEX IF NOT EXISTS yt_top ON yt(sticky);
+-- songs the daily clean-up dropped (trim.js): the jobs leave them out until t is 180 days old
+CREATE TABLE IF NOT EXISTS gone(id TEXT PRIMARY KEY, t INTEGER) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS ytch(id TEXT PRIMARY KEY, genre TEXT, subs INTEGER, seen INTEGER); -- channels to keep pulling new uploads from
 -- what Niche listeners do with each song (feeds the stickiness score in sticky.js)
 CREATE TABLE IF NOT EXISTS ev(id TEXT PRIMARY KEY, starts INTEGER DEFAULT 0, full INTEGER DEFAULT 0, skips INTEGER DEFAULT 0, reps INTEGER DEFAULT 0, saves INTEGER DEFAULT 0);

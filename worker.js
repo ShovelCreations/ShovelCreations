@@ -7,6 +7,7 @@ import { meta as stickyMeta, blend, notSong } from './sticky.js';
 import { audius, isAd, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
+import { fold, trimRows, trimSave, without, gemSkip } from './trim.js';
 import { loadSongs, missList, heldList, triedList, viralList, tiktokList, risingList, weave2, bookSearch, bookTrack, bookCh } from './songs.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
@@ -398,16 +399,17 @@ async function api(req, env, url, ctx) {
   if (p.startsWith('/api/gems/')) { // scoring job (GitHub Action): needs the GEMS_KEY secret
     const k = req.headers.get('x-gems-key') || '';
     if (!env.GEMS_KEY || k.length !== env.GEMS_KEY.length || await sha256(k) !== await sha256(env.GEMS_KEY)) return json({ error: 'not found' }, 404);
-    if (p === '/api/gems/ids' && m === 'GET') return json({ ids: (await env.DB.prepare('SELECT id FROM gems').all()).results.map(r => r.id) });
+    if (p === '/api/gems/ids' && m === 'GET') return json(await gemSkip(env));
+    if (p === '/api/gems/trim' && m === 'GET') return json(await trimRows(env, url.searchParams.get('kind') || '', url.searchParams.get('after') || '')); // daily clean-up: scripts/trim.mjs
+    if (p === '/api/gems/trim' && m === 'POST') return json(await trimSave(env, body));
     if (p === '/api/gems/load' && m === 'POST') {
       const small = r => !isAd(r.raw.title, r.raw.user && r.raw.user.name) && (Number(r.plays) || 0) <= NICHE.plays && (Number(r.raw.user && r.raw.user.follower_count) || 0) <= NICHE.followers;
-      const now = Date.now(), rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && TRACK_ID.test(String(r.id)) && r.raw && typeof r.raw === 'object' && small(r)).slice(0, 500);
+      const now = Date.now(), rows = await without(env, (Array.isArray(body.rows) ? body.rows : []).filter(r => r && TRACK_ID.test(String(r.id)) && r.raw && typeof r.raw === 'object' && small(r)).slice(0, 500), r => String(r.id));
       const n = x => Math.max(0, Math.min(100, Number(x) || 0));
       const st = env.DB.prepare('INSERT OR REPLACE INTO gems(id, raw, genre, catchy, party, chill, plays, t) VALUES(?,?,?,?,?,?,?,?)');
-      if (rows.length) await env.DB.batch(rows.map(r => st.bind(String(r.id), JSON.stringify(r.raw).slice(0, 8000), String(r.genre || '').slice(0, 40), n(r.catchy), n(r.party), n(r.chill), Math.max(0, r.plays | 0), now)));
+      if (rows.length) await env.DB.batch(rows.map(r => st.bind(String(r.id), JSON.stringify(r.raw).slice(0, 8000), fold(r.genre), n(r.catchy), n(r.party), n(r.chill), Math.max(0, r.plays | 0), now)));
       if (rows.length) await env.DB.prepare(GEM_FILL + ' AND id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rows.map(r => String(r.id)))).run();
       if (!body.last) return json({ loaded: rows.length }); // whole-table work only once per job, on the last batch
-      await env.DB.prepare('DELETE FROM gems WHERE t < ?').bind(now - 45 * DAY).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM gems').first()).n });
     }
     if (p === '/api/gems/ytids' && m === 'GET') return json({ ids: (await env.DB.prepare('SELECT id FROM yt').all()).results.map(r => r.id) });
@@ -423,7 +425,7 @@ async function api(req, env, url, ctx) {
     if (p === '/api/gems/hits' && m === 'POST') return json(await loadHits(env, body, DAY));
     if (p === '/api/gems/yt' && m === 'POST') { // rows from scripts/yt/pull.mjs: public stats only, score computed here
       const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0));
-      const rows = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && !notSong(r.t, r.cn) && num(r.views) <= MID.plays && num(r.subs) <= MID.followers).slice(0, 50);
+      const rows = await without(env, (Array.isArray(body.rows) ? body.rows : []).filter(r => r && YT_VID.test(r.vid) && YT_CH.test(r.ch) && r.t && !notSong(r.t, r.cn) && num(r.views) <= MID.plays && num(r.subs) <= MID.followers).slice(0, 50), r => r.vid);
       if (!rows.length) return json({ loaded: 0 });
       const evs = Object.fromEntries((await env.DB.prepare(`SELECT * FROM ev WHERE id IN (${rows.map(() => '?').join(',')})`).bind(...rows.map(r => 'yt' + r.vid)).all()).results.map(e => [e.id, e]));
       const st = env.DB.prepare('INSERT INTO yt(id, ch, genre, j, meta, sticky, views, subs, t) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET j=excluded.j, genre=excluded.genre, meta=excluded.meta, sticky=excluded.sticky, views=excluded.views, subs=excluded.subs');
@@ -437,7 +439,6 @@ async function api(req, env, url, ctx) {
       }
       await env.DB.batch(ops);
       if (!body.last) return json({ loaded: rows.length });
-      await env.DB.prepare('DELETE FROM yt WHERE t < ?').bind(now - 120 * DAY).run();
       return json({ loaded: rows.length, total: (await env.DB.prepare('SELECT COUNT(*) n FROM yt').first()).n });
     }
     return json({ error: 'not found' }, 404);

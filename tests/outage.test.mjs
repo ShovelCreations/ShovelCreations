@@ -24,5 +24,5 @@ test('jobs clean up and count only on the last batch', async () => {
   const rows = [{ id: 'abc12', genre: 'Pop', catchy: 50, party: 1, chill: 1, plays: 5, raw: { title: 'x', user: { follower_count: 3 } } }];
   assert.deepEqual(await load({ rows }), { loaded: 1 }); assert.ok(!seen.some(q => /DELETE|COUNT/.test(q)));
   assert.ok(seen.some(q => /UPDATE gems SET f/.test(q) && /json_each/.test(q)));
-  assert.deepEqual(await load({ rows, last: true }), { loaded: 1, total: 7 }); assert.ok(seen.some(q => /DELETE FROM gems/.test(q)));
+  assert.deepEqual(await load({ rows, last: true }), { loaded: 1, total: 7 }); assert.ok(seen.some(q => /COUNT/.test(q)) && !seen.some(q => /DELETE FROM gems/.test(q))); // only trim.js decides what goes
 });

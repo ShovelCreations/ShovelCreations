@@ -33,7 +33,7 @@ const chs = await fetch(BASE + '/api/gems/ytch', { headers: { 'x-gems-key': GEMS
 for (const c of chs) {
   try {
     const r = await yt('playlistItems', { part: 'contentDetails', playlistId: 'UU' + c.id.slice(2), maxResults: '10' });
-    for (const it of r.items || []) { const d = it.contentDetails || {}; if (d.videoId && Date.parse(d.videoPublishedAt) > now - 30 * DAY && !want.has(d.videoId)) want.set(d.videoId, c.genre); }
+    for (const it of r.items || []) { const d = it.contentDetails || {}; if (d.videoId && Date.parse(d.videoPublishedAt) > now - 14 * DAY && !want.has(d.videoId)) want.set(d.videoId, c.genre); }
   } catch (e) { if (!/404/.test(e.message)) console.error('uploads', c.id, e.message); }
 }
 // 3) details + filters

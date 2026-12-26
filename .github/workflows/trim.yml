@@ -1,0 +1,29 @@
+# Daily: drop songs that had their chance and did not catch on (rule in trim.js), so the app stays full but not bloated.
+name: Clean up songs
+on:
+  schedule: [{ cron: '20 13 * * *' }]
+  workflow_dispatch:
+    inputs:
+      dry: { description: '1 = count only, cut nothing', default: '1' }
+      big: { description: '1 = allow cutting over a quarter of the songs', default: '0' }
+      max: { description: 'Most songs to cut', default: '3000' }
+permissions: { contents: read }
+concurrency: { group: trim, cancel-in-progress: false }
+jobs:
+  trim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: node scripts/trim.mjs
+        env:
+          DRY: ${{ inputs.dry || '0' }}
+          BIG: ${{ inputs.big || '0' }}
+          MAX: ${{ inputs.max || '3000' }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GEMS_KEY: ${{ secrets.GEMS_KEY }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: trim, path: trim.json, retention-days: 30 }

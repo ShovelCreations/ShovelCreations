@@ -32,11 +32,13 @@ def candidates():
             add('/tracks/trending', genre=g, time=when, limit=100)
         for off in range(0, 500, 100): add('/tracks/search', genre=g, sort_method='recent', limit=100, offset=off)  # new uploads, often 0 plays yet
     rr = [t for i in range(100) for l in lists if i < len(l) for t in [l[i]]]  # round-robin so every genre gets in
+    per = {}
     for t in rr:
         if t['id'] in seen or not t.get('is_streamable', True) or t.get('is_stream_gated'): continue
-        seen.add(t['id'])
+        seen.add(t['id']); who = (t.get('user') or {}).get('id') or ''
+        if 'u:' + who in seen or per.get(who, 0) >= 3: continue  # artists with 10 new songs already, or 3 in this run: leave room for others
         small = ((t.get('user') or {}).get('follower_count') or 0) <= MAXFOLLOWERS  # niche rule: small artists only (fields can be null)
-        if small and (t.get('play_count') or 0) <= MAXPLAYS and 90 <= (t.get('duration') or 0) <= 480: out.append(t)
+        if small and (t.get('play_count') or 0) <= MAXPLAYS and 90 <= (t.get('duration') or 0) <= 480: out.append(t); per[who] = per.get(who, 0) + 1
     return out
 
 # MusiCNN-style input used by discogs-effnet: 16 kHz, 512/256 frames, 96 Slaney mel bands, log10(1 + 10000x)

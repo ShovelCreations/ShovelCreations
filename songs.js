@@ -2,6 +2,7 @@
 import { nameKey } from './app/core.js';
 import { songKey } from './app/moves.js';
 import { HIT_CH, kept } from './hits.js';
+import { without } from './trim.js';
 const VID = /^[A-Za-z0-9_-]{11}$/, KEY = /^[\p{L}\p{N}]{1,80}$/u, SMALL = 1e6;
 const parse = rs => rs.results.map(r => { try { return JSON.parse(r.j); } catch { return null; } }).filter(Boolean);
 const marks = l => l.map(() => '?').join(',');
@@ -10,7 +11,7 @@ export const missKey = (an, k) => 'm|' + an + '|' + k;
 // job -> D1. rows: songs; chans: an artist's channels, Topic channel (tp) and all their video titles (l, already JSON), so imports need no lookups
 export async function loadSongs(env, body, DAY) {
   const now = Date.now(), s = (x, n) => String(x || '').slice(0, n), num = x => Math.max(0, Math.floor(Number(x) || 0)), arr = x => (Array.isArray(x) ? x : []).slice(0, 50);
-  const rows = arr(body.rows).filter(r => r && VID.test(r.vid) && HIT_CH.test(r.ch) && r.t && r.a && KEY.test(r.an) && KEY.test(r.k)), chans = arr(body.chans).filter(c => c && KEY.test(c.an) && Array.isArray(c.ch) && c.ch.every(x => HIT_CH.test(x)) && typeof c.l === 'string' && c.l.length < 9e4);
+  const rows = await without(env, arr(body.rows).filter(r => r && VID.test(r.vid) && HIT_CH.test(r.ch) && r.t && r.a && KEY.test(r.an) && KEY.test(r.k)), r => r.vid), chans = arr(body.chans).filter(c => c && KEY.test(c.an) && Array.isArray(c.ch) && c.ch.every(x => HIT_CH.test(x)) && typeof c.l === 'string' && c.l.length < 9e4);
   const st = env.DB.prepare('INSERT OR REPLACE INTO songs(an, k, id, ch, tag, n, f, j, t) VALUES(?,?,?,?,?,?,?,?,?)'), sc = env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)');
   const ops = rows.map(r => { const f = num(r.f), j = { id: 'yt' + r.vid, yt: r.vid, t: s(r.t, 200), a: s(r.a, 120), aid: 'yc' + r.ch, art: 'https://i.ytimg.com/vi/' + r.vid + '/hqdefault.jpg', d: num(r.d), g: s(r.g, 40), m: '', tags: [], p: num(r.views), f, ...(f > 0 && f <= SMALL ? {} : { hit: 1 }) };
     return st.bind(r.an, r.k, r.vid, r.ch, s(r.tag, 12), num(r.n), f, JSON.stringify(j), now); }).concat(chans.map(c => sc.bind((c.ch.length ? 'av|' : 'nc|') + c.an, '{"ch":' + JSON.stringify(c.ch.slice(0, 4)) + ',"tp":"' + (HIT_CH.test(c.tp) ? c.tp : '') + '","l":' + (c.l[0] === '[' ? c.l : '[]') + '}', now)));
