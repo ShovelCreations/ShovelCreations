@@ -21,6 +21,10 @@ export function sameSong(want, got) {
   return a.some(x => b.includes(x)) && sameTitle(want.t, got.t);
 }
 
+// every word of a search is in the song's name or its artist ("misery pupsies"); the end of a long word may be missing
+const words = s => String(s || '').normalize('NFKD').replace(/\p{M}|['’‘]/gu, '').replace(/\$/g, 's').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export function fits(q, got) { const w = words(q), all = words(got.t + ' ' + got.a); return w.length > 0 && w.every(x => all.some(y => y === x || (x.length >= 4 && y.startsWith(x)))); }
+
 // which service a pasted link belongs to
 export function linkKind(url) {
   let u; try { u = new URL(String(url).trim().replace(/^(?!https?:)(?=[\w.-]+\.[a-z]{2,}\/)/i, 'https://')); } catch { return null; }

@@ -1,7 +1,7 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
 import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, hitsFirst, cleanFinds, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
 import { YtAudio } from './yt.js';
-import { BADLINK, isLink, linkKind, parseSongs, fileText, toText, toCsv, ytLinks } from './moves.js';
+import { BADLINK, fits, isLink, linkKind, parseSongs, fileText, toText, toCsv, ytLinks } from './moves.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -631,6 +631,7 @@ function viewSearch(main) {
       paintTiles(art);
     });
   const paintTiles = art => $$('[data-gt]', sr).forEach(a => { const u = art[a.dataset.gt]; if (u) { a.style.setProperty('--img', `url("${u.replace(/["\\]/g, '')}")`); a.classList.add('has-art'); } });
+  const list = (sl, ts, more = '') => { sl.innerHTML = ts.length ? `<section class="row"><h2>Songs</h2><div class="tracks">${ts.map((t, i) => trRow(t, i)).join('')}</div></section>${more}` : ''; bindTracks(sl, ts, 'search'); };
   const run = async () => {
     const q = inp.value.trim(); sessionStorage.setItem('niche:q', q);
     if (!q) {
@@ -643,12 +644,26 @@ function viewSearch(main) {
     sr.innerHTML = '<div class="spin"></div>';
     try {
       const ts = await getTracks('/api/m/search?q=' + encodeURIComponent(q)); if (inp.value.trim() !== q) return;
-      sr.innerHTML = ts.length ? `<section class="row"><h2>Songs</h2><div class="tracks">${ts.map((t, i) => trRow(t, i)).join('')}</div></section>` : `<p class="empty">No songs found for "${esc(q)}".</p>`;
-      bindTracks(sr, ts, 'search'); paint(sr);
+      sr.innerHTML = '<div id="ask"></div><div id="sl"></div>'; const sl = $('#sl', sr), has = ts.some(t => fits(q, t));
+      list(sl, ts, has ? '<p class="empty"><button class="chip" id="ask-go">Not here? Look for it</button></p>' : ''); paint(sr);
+      if (has) $('#ask-go', sl).onclick = e => { e.currentTarget.parentNode.remove(); look(q, ts); inp.scrollIntoView({ block: 'center' }); };
+      else { clearTimeout(run.a); run.a = setTimeout(() => look(q, ts), ts.length ? 1100 : 700); } // wait until the typing stops
       if (ts.length) { clearTimeout(run.k); run.k = setTimeout(() => { if (inp.value.trim() === q) { pushSearch(S.data, q); save(); } }, 1500); }
     } catch (e) { oops(sr, e, run); }
   };
-  inp.oninput = () => { clearTimeout(searchT); searchT = setTimeout(run, 280); };
+  // no song fits the words: the server looks for it on the artist's own YouTube channel and keeps it
+  const look = async (q, old) => {
+    const box = $('#ask', sr), here = () => box && box.isConnected && inp.value.trim() === q; if (!here()) return;
+    if (q.length < 3) { box.innerHTML = $('.tr', sr) ? '' : `<p class="empty">No songs found for "${esc(q)}".</p>`; return; }
+    box.innerHTML = `<div class="spin"></div><p class="empty" role="status">Looking for "${esc(q)}"…</p>`;
+    const r = await api('/api/m/ask', { method: 'POST', body: { q } }).catch(() => ({ tracks: [], busy: true })); if (!here()) return;
+    const ts = r.tracks || [];
+    if (!ts.length) { box.innerHTML = `<p class="empty" role="status">${r.known ? `We can't play "${esc(q)}" yet. We'll keep looking.` : r.busy ? 'We could not look right now. Try again later.' : `No songs found for "${esc(q)}".`}</p>`; return; }
+    box.innerHTML = `<section class="row"><h2>Found for you</h2><div class="tracks">${ts.map((t, i) => trRow(t, i)).join('')}</div></section>`;
+    const rest = old.filter(t => !ts.some(x => x.id === t.id)); if (rest.length < old.length) list($('#sl', sr), rest); // a found song shows once
+    bindTracks(box, ts, 'search'); paint(sr); pushSearch(S.data, q); save();
+  };
+  inp.oninput = () => { clearTimeout(searchT); clearTimeout(run.a); searchT = setTimeout(run, 280); };
   $('#sf', main).onsubmit = e => { e.preventDefault(); clearTimeout(searchT); run(); inp.blur(); };
   run(); if (matchMedia('(pointer:fine)').matches) inp.focus();
 }

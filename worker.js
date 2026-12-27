@@ -7,6 +7,7 @@ import { meta as stickyMeta, blend, notSong } from './sticky.js';
 import { audius, isAd, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
+import { ask } from './ask.js';
 import { goneTrack, fold, trimRows, trimSave, without, gemSkip } from './trim.js';
 import { loadSongs, missList, heldList, triedList, viralList, tiktokList, risingList, weave2, bookSearch, bookTrack, bookCh } from './songs.js';
 
@@ -619,6 +620,7 @@ async function api(req, env, url, ctx) {
     const r = await importNames(env, String(body.url || '').slice(0, 500)); ctx.waitUntil(importTidy(env).catch(() => {}));
     return r.error ? json({ error: r.error }, r.status) : json(r);
   }
+  if (p === '/api/m/ask' && m === 'POST') return json(await ask(env, body.q)); // no song for these words yet: go and look for it (signed in only: it uses the day's YouTube searches)
   if (p === '/api/import/find' && m === 'POST') return json({ tracks: await importFind(env, body.items) }); // up to 6 names -> songs we can play
   if (p === '/api/me' && m === 'DELETE') {
     await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'userdata WHERE user_id', 'likes WHERE uid', 'evu WHERE uid', 'accounts WHERE user_id', 'tokens WHERE user_id', 'shared WHERE user_id'].map(w => env.DB.prepare(`DELETE FROM ${w}=?`).bind(uid)));

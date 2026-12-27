@@ -34,11 +34,11 @@ export function readApple(html) {
 
 // ---- YouTube Data API, with a daily limit so imports can't starve the music jobs ----
 const today = () => new Date().toISOString().slice(0, 10);
-async function spend(env, n, what = 'units|', max = UNITS) {
+export async function spend(env, n, what = 'units|', max = UNITS) {
   const r = await env.DB.prepare('INSERT INTO imp(k, j, t) VALUES(?, ?, ?) ON CONFLICT(k) DO UPDATE SET j = CAST(CAST(j AS INTEGER) + ? AS TEXT) RETURNING CAST(j AS INTEGER) n').bind(what + today(), String(n), Date.now(), n).first();
   return r.n <= max;
 }
-const yt = async (env, path, q) => { const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key: env.YOUTUBE_API_KEY })); if (!r.ok) throw Object.assign(new Error('youtube ' + r.status), { status: r.status }); return r.json(); };
+export const yt = async (env, path, q) => { const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key: env.YOUTUBE_API_KEY })); if (!r.ok) throw Object.assign(new Error('youtube ' + r.status), { status: r.status }); return r.json(); };
 const VF = 'items(id,status(embeddable,privacyStatus),contentDetails(duration,regionRestriction))'; // ask only for what we read
 const playable = v => { const st = v.status || {}, r = (v.contentDetails || {}).regionRestriction || {}; return !!st.embeddable && st.privacyStatus !== 'private' && !(r.blocked || []).includes('US') && !(r.allowed && !r.allowed.includes('US')); };
 async function readYoutube(env, id) {
@@ -106,7 +106,7 @@ const marks = l => l.map(() => '?').join(',');
 const vidTrack = it => ({ id: 'yt' + it.vid, yt: it.vid, t: s(it.t), a: s(it.a, 120) || 'YouTube', aid: it.ch ? 'yc' + it.ch : '', art: 'https://i.ytimg.com/vi/' + it.vid + '/hqdefault.jpg', d: it.d || 0, g: '', m: '', tags: [] });
 const best = (want, l) => l.filter(t => sameSong(want, t)).map(t => [(want.d && t.d ? Math.min(60, Math.abs(want.d - t.d)) : 30) + (songKey(want.t) === songKey(t.t) ? 0 : 20), t]).sort((x, y) => x[0] - y[0]).map(x => x[1])[0] || null;
 // an artist's own channels: Wikidata (joined on the Deezer artist id, no key), else handle guesses; plus their VEVO channel
-const soon = (url, o = {}) => fetch(url, { ...o, headers: { 'user-agent': UA, ...(o.headers || {}) }, signal: AbortSignal.timeout(5000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+export const soon = (url, o = {}) => fetch(url, { ...o, headers: { 'user-agent': UA, ...(o.headers || {}) }, signal: AbortSignal.timeout(5000) }).then(r => r.ok ? r.json() : null).catch(() => null);
 async function wikiChannels(list) { // [[key, name]] -> Map key -> [channel ids]
   const ids = new Map(), out = new Map();
   await Promise.all(list.map(async ([k, n]) => { const j = await soon('https://api.deezer.com/search/artist?limit=5&q=' + encodeURIComponent(n)), a = ((j || {}).data || []).filter(x => nameKey(x.name) === k).sort((x, y) => y.nb_fan - x.nb_fan)[0]; if (a) ids.set(String(a.id), k); }));
@@ -135,14 +135,21 @@ export function pick(want, name, l) {
   const low = x => String(x).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase(), w = low(want).replace(/[([].*$/, '').split(/[^\p{L}\p{N}]+/u).sort((x, y) => y.length - x.length)[0] || '';
   return l.filter(y => low(y[1]).includes(w) && !/#?shorts\b/i.test(y[1])).map(y => ({ vid: y[0], t: s(cleanSong(y[1], name).t), a: name, ch: y[2] })).filter(y => sameTitle(want, y.t)).slice(0, 6);
 }
-const first = x => x.a.split(/\s*[,;]\s*/)[0];
-// one YouTube search per call for a song no channel list had; only the artist's own channel, VEVO or Topic counts
+export const first = x => x.a.split(/\s*[,;]\s*/)[0];
+// one YouTube search per call for a song no channel list had. Official places only: the artist's own channel, a Topic channel (made by YouTube)
+// with their name in it ("Alvin And The Chipmunks - Topic"), or a VEVO channel whose title names them ("WondalandVEVO": "Janelle Monáe, Jidenna - Yoga")
+export function official(names, i) {
+  const by = nameKey(i.by); if (names.includes(by)) return true;
+  if (/ - Topic$/.test(i.by)) return names.some(n => n.length >= 8 && by.includes(n));
+  return /VEVO$/.test(i.by) && / [-–—] /.test(i.title) && splitArtists(cleanSong(i.title, i.by).a).some(n => names.includes(n));
+}
 async function searchSong(env, x, tp) {
-  const n = first(x), names = splitArtists(x.a), r = await yt(env, 'search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: 10, ...(tp ? { q: x.t, channelId: tp } : { q: n + ' ' + x.t }), fields: 'items(id/videoId,snippet(title,channelTitle,channelId))' });
-  return (r.items || []).map(i => ({ vid: i.id.videoId, title: plain(i.snippet.title), by: i.snippet.channelTitle, ch: i.snippet.channelId })).filter(i => names.includes(nameKey(i.by))).map(i => ({ vid: i.vid, t: s(cleanSong(i.title, i.by).t), a: n, ch: i.ch })).filter(i => sameTitle(x.t, i.t));
+  // "klutz!!!!!!" finds nothing: words only
+  const n = first(x), names = splitArtists(x.a), say = q => q.replace(/[^\p{L}\p{M}\p{N}'’&$]+/gu, ' ').trim(), r = await yt(env, 'search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: 10, ...(tp ? { q: say(x.t) || x.t, channelId: tp } : { q: say(n + ' ' + x.t) || x.t }), fields: 'items(id/videoId,snippet(title,channelTitle,channelId))' });
+  return (r.items || []).map(i => ({ vid: i.id.videoId, title: plain(i.snippet.title), by: i.snippet.channelTitle, ch: i.snippet.channelId })).filter(i => official(names, i)).map(i => ({ vid: i.vid, t: s(cleanSong(i.title, i.by).t), a: n, ch: i.ch, own: names.includes(nameKey(i.by)) })).filter(i => sameTitle(x.t, i.t));
 }
 // items: up to 6 { t, a, d, vid } (the app sends 4). Answer: one track or null for each. (Small groups keep each call inside the free plan's limits.)
-export async function find(env, list) {
+export async function find(env, list, lot = ['srch|', SEARCHES]) { // lot: whose daily searches to use
   const items = (Array.isArray(list) ? list : []).slice(0, 6).map(x => ({ t: s(x && x.t), a: s(x && x.a), d: Math.max(0, Number(x && x.d) || 0), vid: VID.test((x && x.vid) || '') ? x.vid : '' })), out = items.map(x => x.vid ? vidTrack(x) : null);
   const open = () => items.map((x, i) => [x, i]).filter(([x, i]) => !out[i] && x.t), put = (i, t) => { if (t) out[i] = t; };
   // 1) songs we already list
@@ -164,7 +171,12 @@ export async function find(env, list) {
       await Promise.all(need.map(async k => have.set(k, await artistVideos(env, k, known.get(k) || wiki.get(k)).catch(() => null))));
     }
     const cand = left.map(([x, i]) => { const v = have.get(nameKey(first(x))); return [x, i, v ? pick(x.t, first(x), v.l) : []]; }), none = cand.find(y => !y[2].length);
-    if (none && await spend(env, 1, 'srch|', SEARCHES)) none[2] = await searchSong(env, none[0], (have.get(nameKey(first(none[0]))) || {}).tp).catch(() => []);
+    if (none && await spend(env, 1, ...lot)) {
+      const k = nameKey(first(none[0])), v = have.get(k) || {}; none[2] = await searchSong(env, none[0], v.tp).catch(e => { console.log('search', String(e)); return []; }); const mine = none[2].find(y => y.own);
+      if (mine && !(v.ch || []).length && await spend(env, 5)) { // now we know the artist's channel: their other songs need no search
+        const w = await artistVideos(env, k, [mine.ch]).catch(() => null); if (w) for (const y of cand) if (!y[2].length && nameKey(first(y[0])) === k) y[2] = pick(y[0].t, first(y[0]), w.l);
+      }
+    }
     const ids = [...new Set(cand.flatMap(y => y[2].map(z => z.vid)))].slice(0, 50);
     if (ids.length) {
       const ok = new Map(((await yt(env, 'videos', { part: 'status,contentDetails', id: ids.join(','), maxResults: 50, fields: VF })).items || []).filter(playable).map(v => [v.id, secs(v.contentDetails.duration)]));

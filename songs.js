@@ -42,10 +42,16 @@ export async function risingList(env, genres, limit = 20) { // artists under 1M 
   return mixBook(g, limit);
 }
 export const weave2 = (a, b) => { const seen = new Set(); return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(t => t && !seen.has(t.id) && seen.add(t.id)); };
-export async function bookSearch(env, q) { // exact song or artist name: two index lookups, no scan
-  const k = songKey(q), an = nameKey(q); if (!k) return [];
-  const [a, b] = await env.DB.batch([env.DB.prepare('SELECT j FROM songs WHERE k = ? ORDER BY n DESC LIMIT 5').bind(k), env.DB.prepare('SELECT j FROM songs WHERE an = ? ORDER BY n DESC LIMIT 12').bind(an)]);
-  return [...parse(a), ...parse(b)];
+// "misery pupsies" -> every way to cut it into an artist and a song, both ways round
+export function cuts(q) {
+  const w = String(q).trim().split(/\s+/).slice(0, 10), out = new Map();
+  for (let i = 1; i < w.length; i++) { const x = w.slice(0, i).join(' '), y = w.slice(i).join(' '); for (const [a, k] of [[nameKey(x), songKey(y)], [nameKey(y), songKey(x)]]) if (a && k) out.set(a + '|' + k, [a, k]); }
+  return [...out.values()];
+}
+export async function bookSearch(env, q) { // exact song, artist, or both: index lookups, no scan
+  const k = songKey(q), an = nameKey(q), l = cuts(q); if (!k) return [];
+  const [a, b, c] = await env.DB.batch([env.DB.prepare('SELECT j FROM songs WHERE k = ? ORDER BY n DESC LIMIT 5').bind(k), env.DB.prepare('SELECT j FROM songs WHERE an = ? ORDER BY n DESC LIMIT 12').bind(an), ...(l.length ? [env.DB.prepare('SELECT j FROM songs WHERE (an, k) IN (VALUES ' + l.map(() => '(?,?)').join(',') + ') LIMIT 5').bind(...l.flat())] : [])]);
+  return [...(c ? parse(c) : []), ...parse(a), ...parse(b)];
 }
 export const bookTrack = async (env, vid) => parse(await env.DB.prepare('SELECT j FROM songs WHERE id = ? LIMIT 1').bind(vid).all())[0] || null;
 export const bookCh = async (env, ch) => parse(await env.DB.prepare('SELECT j FROM songs WHERE ch = ? ORDER BY n DESC LIMIT 50').bind(ch).all());

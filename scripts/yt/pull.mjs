@@ -1,5 +1,5 @@
 // Pulls new small and mid-size artist (under 1M followers) music videos from YouTube (Data API v3, metadata only) and sends them to the Worker,
-// which scores them with sticky.js. Runs every 6h from .github/workflows/yt.yml. Quota: ~1,400 of 10,000 units per run.
+// which scores them with sticky.js. Runs every 6h from .github/workflows/yt.yml. Quota: ~900 of 10,000 units per run.
 // Two ways in: genre search for brand-new uploads (100 units each), and new uploads from good channels found before (1 unit each).
 import { notSong, talkChannels } from '../../sticky.js';
 const KEY = process.env.YOUTUBE_API_KEY, GEMS = process.env.GEMS_KEY, BASE = process.env.BASE_URL || 'https://niche-app.zingerergie.workers.dev';
@@ -18,9 +18,9 @@ async function yt(path, q, cost = 1) {
 const secs = iso => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || '') || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
 
 const want = new Map(); // video id -> genre
-// 1) genre search: half the genres each run, alternating newest-first and best-match
-const order = run % 2 ? 'date' : 'relevance';
-for (const g of GENRES.filter((_, i) => i % 2 === run % 2)) {
+// 1) genre search: a quarter of the genres each run (20 searches a day; the app's own search needs the rest), newest-first and best-match on turning days
+const order = Math.floor(run / 4) % 2 ? 'date' : 'relevance';
+for (const g of GENRES.filter((_, i) => i % 4 === run % 4)) {
   try {
     const r = await yt('search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: '50', order,
       publishedAfter: new Date(now - 14 * DAY).toISOString(), q: (Q[g] || g.toLowerCase()) + ' song', relevanceLanguage: 'en' }, 100);

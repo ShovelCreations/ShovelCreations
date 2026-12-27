@@ -239,6 +239,8 @@ export function cleanSong(title, channel) {
     if (me && nameKey(back) === me && nameKey(m[1]) !== me) return { t: strip(m[1]), a: back };
     return { t: strip(m[2]), a: m[1].trim() };
   }
+  const mine = ch && s.toLowerCase().startsWith(ch.toLowerCase()) && /^(?:\s*[-–—:|]\s*|\s+(?=["“'‘]))(.+)$/.exec(s.slice(ch.length)); // "pupsies- misery.", "pupsies 'misery.'"
+  if (mine) return { t: strip(mine[1]), a: ch };
   const own = /^(.+?):\s+(.+)$/.exec(s); // "Metallica: One"
   return { t: strip(own && nameKey(own[1]) === nameKey(ch) ? own[2] : s), a: ch };
 }

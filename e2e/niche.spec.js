@@ -254,6 +254,33 @@ test('YouTube song plays in the official YouTube player', async ({ page }, info)
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('find it when asked: a missing song is looked up, shown and plays', async ({ page }, info) => {
+  test.setTimeout(120000);
+  // hide the saved song from the normal search, so the real finder has to answer
+  await page.route('**/api/m/search?*', async r => { const w = await r.fetch(), j = await w.json(); await r.fulfill({ json: { tracks: j.tracks.filter(t => !/^yt/.test(t.id)) } }); });
+  await page.goto('/app/#/signup');
+  await page.fill('input[name=email]', `e2e+q${Date.now()}-${info.project.name}@example.com`);
+  await page.fill('input[name=password]', 'testpass123');
+  await page.click('#auth-go');
+  await page.click('#ob-skip');
+  await expect(page.locator('#main h1')).toBeVisible(); // Home opens first, else it covers Search
+  await page.goto('/app/#/search');
+  await page.fill('#q', 'misery pupsies');
+  const more = page.locator('#ask-go'), found = page.locator('#ask .tr').first();
+  await expect(more.or(found).first()).toBeVisible({ timeout: 20000 });
+  if (await more.isVisible()) await more.click(); // a cover on Audius can hold the same words
+  await expect(page.locator('#ask h2')).toHaveText('Found for you', { timeout: 20000 });
+  await expect(found).toContainText('misery'); await expect(found).toContainText('pupsies');
+  await expect(page.locator('#sr .tr').filter({ hasText: /misery[.]\s*pupsies/ })).toHaveCount(1); // never twice
+  await page.waitForTimeout(1200); await page.screenshot({ path: info.outputPath('ask-found.png') });
+  await found.click();
+  await expect(page.locator('#mini-t')).toContainText('misery');
+  await expect(page.locator('#yt-box iframe')).toHaveAttribute('src', /youtube[.]com\/embed\//);
+  // words that are no song
+  await page.goto('/app/#/search'); await page.fill('#q', 'zzqxv blorptang');
+  await expect(page.locator('#ask .empty')).toHaveText('No songs found for "zzqxv blorptang".', { timeout: 20000 });
+});
+
 test('Jamendo song plays from its artist page', async ({ page }, info) => {
   test.skip(!process.env.BASE_URL, 'the Jamendo key exists only on the live preview');
   const errors = [];
