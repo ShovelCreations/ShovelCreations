@@ -1,8 +1,9 @@
 # TODO
 
 ## Now
+- Clean-up (trim.js rule, scripts/trim.mjs, trim.yml daily 13:20 UTC, max 2,000 cuts a run): a song gets 3 weeks, then needs 50 plays (Audius), 1,000 views + reactions (YouTube) or 10,000 views (song book); caps per artist and genre, best 100 per genre stay, saved songs never go. 2026-12-26: 23,019 → 13,512. Look at the first scheduled run; bring songs back from C:/Users/corba/ShovelCreations-backup-2026-12-26/songs.sql (delete it after 2027-01-26). App plays do not count yet for song book and hits (/api/m/ev). Country (6) and Soul (43) gems are thin.
 - Playlist converter on the preview since 2026-12-22 (moves.js, app/moves.js). In: Spotify (first 100), Apple, YouTube, Deezer, Tidal (first 50) links, or CSV/pasted list; other apps via a tunemymusic.com file. Out: YouTube list, CSV, copy + TuneMyMusic (16 apps). Links proven on live 2026-12-24 (first 18 songs: Spotify 18 and 17, YouTube Music 18, Apple 16, Tidal 15, Deezer 10; Deezer misses Christmas songs).
-- Song book (songs.js, scripts/yt/songs.mjs + lists.mjs, songs.yml daily 10:41 UTC, 5,000 units): 1,971 songs on 2026-12-24 (1,511 viral, 573 of those by artists under 1M). Wants 6,818; new songs first, small viral artists on top, ~700 artists a day, about 4 more days to try the rest. A run by hand in the last 6 h makes the daily one skip. Shorts top 10 of 2026: has 6; still misses misery. (pupsies), Bang Bang Bang (Lil Yappa), Yoga (Jidenna), You Spin Me Round (Chipmunks).
+- Song book (songs.js, scripts/yt/songs.mjs + lists.mjs, songs.yml daily 10:41 UTC, 5,000 units): 3,907 songs on 2026-12-26 (1,511 viral, 573 of those by artists under 1M). Wants 6,818; new songs first, small viral artists on top, ~700 artists a day, about 4 more days to try the rest. A run by hand in the last 6 h makes the daily one skip. Shorts top 10 of 2026: has 6; still misses misery. (pupsies), Bang Bang Bang (Lil Yappa), Yoga (Jidenna), You Spin Me Round (Chipmunks).
 - D1 free limit (5M row reads/day, resets 00:00 UTC) ran out 2026-12-23. Since then: indexes + one query per genre (topOf), search from a kept word list, job cleanup only on the `last` batch, old copies for a week when D1 is down (cached() _old). 2026-12-24: 310k reads in the first 46 min with e2e runs in it; check a full day.
 - Friends test on preview. Still hidden until keys exist: password reset + email confirm (Resend key + domain), Spotify import (user's Spotify dev app), donate (Stripe; Jamendo is non-commercial: ask licensing@jamendo.com first).
 - gems.yml runs every 6h via GEMS_KEY (Worker secret + GitHub secret); 4397 gems on 2026-12-10. Runs can fail on a flaky apt mirror (ffmpeg); add a retry if it repeats.
@@ -22,6 +23,7 @@
 ## Later
 
 ## Done (last 10)
+- 2026-12-26: Song clean-up: 9,507 weak, dead or flooding songs cut, daily job, shared links to cut YouTube songs still open; 91 unit, live e2e 10 desktop + 10 phone.
 - 2026-12-24: Viral songs: 779 → 1,971; 38 more TikTok/Shorts/Reels searches, "right now" tag, Home rows "Viral songs, small artists" and "Viral right now"; 83 unit, live e2e 10 desktop + 10 phone.
 - 2026-12-24: Junk out: 238 quiz/news/lesson videos, 68 dead videos, 16 ad gems; ads and same-name artists kept out of rows; Tidal artist names split; 81 unit, live e2e 10 desktop + 10 phone; 0 test users left.
 - 2026-12-23: Fix pass: D1 reads cut, home rows survive a D1 outage, gem covers on genre tiles (wrong field name), "busy" message, jobs retry, GitHub Actions on new versions, `npm run seed:local` (local e2e 12 failed → 0, Jamendo skipped: no key); 79 unit, 18 e2e.
@@ -31,4 +33,3 @@
 - 2026-12-12: Dig or Toss (#/toss): Dig it (right, like + save) / Toss it (left, skip) on 15s clips, adaptive deck, dirt burst, spin toss, dig pile, streaks, haptics, radio seed retry; 57 unit, 8 e2e.
 - 2026-12-10: OrbBeat embedding on (16/16), Jamendo CC source (home row, artist/radio, JAMENDO_ID), YouTube import live (YOUTUBE_API_KEY, orbbeat project), owner test play removed; eval 0.83/0.86/0.56, home 419ms, 8 e2e.
 - 2026-12-10: Fuller + real: 4397 gems (0 big), owner-only OrbBeat row (embeddable videos), old demo page gone, taste test asks likely moods, /api/me one D1 trip; eval 0.805/0.94/0.57, home 420ms, 6 e2e.
-- 2026-12-10: Bigger + stricter niche: gems 665→2151, cap ≤100k followers / ≤1M plays on every feed, Dig screen, artist stats + early-fan tag, gems + new uploads in recs; eval 0.84/0.98/0.57, home 377ms, 6 e2e.
