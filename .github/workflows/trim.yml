@@ -5,8 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       dry: { description: '1 = count only, cut nothing', default: '1' }
-      big: { description: '1 = allow cutting over a quarter of the songs', default: '0' }
-      max: { description: 'Most songs to cut', default: '3000' }
+      max: { description: 'Most songs to cut', default: '2000' }
 permissions: { contents: read }
 concurrency: { group: trim, cancel-in-progress: false }
 jobs:
@@ -20,8 +19,7 @@ jobs:
       - run: node scripts/trim.mjs
         env:
           DRY: ${{ inputs.dry || '0' }}
-          BIG: ${{ inputs.big || '0' }}
-          MAX: ${{ inputs.max || '3000' }}
+          MAX: ${{ inputs.max || '2000' }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GEMS_KEY: ${{ secrets.GEMS_KEY }}
       - uses: actions/upload-artifact@v7

@@ -7,7 +7,7 @@ import { meta as stickyMeta, blend, notSong } from './sticky.js';
 import { audius, isAd, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
 import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
-import { fold, trimRows, trimSave, without, gemSkip } from './trim.js';
+import { goneTrack, fold, trimRows, trimSave, without, gemSkip } from './trim.js';
 import { loadSongs, missList, heldList, triedList, viralList, tiktokList, risingList, weave2, bookSearch, bookTrack, bookCh } from './songs.js';
 
 const GUEST = /^[a-z0-9]{16,40}$/, USER = /^usr[a-z0-9]{21}$/, COOKIE = '__Host-nsess', DAY = 864e5, MAX_DATA = 512 * 1024;
@@ -336,9 +336,9 @@ async function api(req, env, url, ctx) {
   if ((mm = p.match(/^\/api\/m\/(track|radio)\/yt([A-Za-z0-9_-]{11})$/)) && m === 'GET') return cached(req, ctx, 900, async () => {
     const row = await env.DB.prepare('SELECT j, ch, genre FROM yt WHERE id=?').bind(mm[2]).first(), seed = row ? JSON.parse(row.j) : null;
     if (!seed) { // a known hit, or a song from the listener's own YouTube (then the app sends its genre, artist channel and scene)
-      const q = k => (url.searchParams.get(k) || '').slice(0, 40), hit = await hitTrack(env, mm[2]) || await bookTrack(env, mm[2]); if (mm[1] === 'track') return { track: hit };
+      const q = k => (url.searchParams.get(k) || '').slice(0, 40), hit = await hitTrack(env, mm[2]) || await bookTrack(env, mm[2]) || await goneTrack(env, mm[2], q('g')); if (mm[1] === 'track') return { track: hit };
       const s = hit || { id: 'yt' + mm[2], g: q('g'), m: '', tags: q('sc') ? [q('sc')] : [], aid: HIT_CH.test(q('c').slice(2)) ? q('c') : '' };
-      const r = await hitRadio(env, s, s.g ? await ytTracks(env, [s.g], 20).catch(() => []) : []); return hit ? r : { tracks: r.tracks.slice(1) };
+      const r = await hitRadio(env, s, s.g || hit ? await ytTracks(env, s.g ? [s.g] : [], 20).catch(() => []) : []); return hit ? r : { tracks: r.tracks.slice(1) };
     }
     if (mm[1] === 'track') return { track: seed };
     if (!seed) return { tracks: [] };

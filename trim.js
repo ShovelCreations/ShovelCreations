@@ -7,8 +7,9 @@ export const RULE = {
   plays: { gem: 50, yt: 1000, song: 10000 }, // the bar by then; "song" = the song book, which should be songs people know
   score: { gem: 0, yt: 30, song: 0 }, // YouTube views can be bought, so people must react too (sticky.js meta())
   fresh: { gem: 10, yt: 10, song: Infinity }, best: { gem: 25, yt: 25, song: Infinity }, // songs per artist: still new / past the bar
-  min: 100, floor: 3, // a genre never drops below min: its best weak songs stay, floor per artist
-  max: { gem: 400, yt: 400, song: Infinity }, // most songs past the bar per genre
+  min: 100, floor: 3, // a genre never drops below min: its best weak songs stay, floor per artist (then up to `fresh` when that is not enough)
+  max: { gem: 400, yt: 400, song: Infinity }, // most old songs past the bar per genre
+  run: 0.25, // one run cuts at most this share of a kind; the rest waits for the next day
   starts: 20, bad: 30, good: 50, // from 20 listeners on, our own app decides (sticky.js app(), 0-100)
   again: 180, // days until a cut song may try again
 };
@@ -21,25 +22,34 @@ export function judge(rows, now = Date.now(), R = RULE) {
   const add = k => (n[k] = (n[k] || 0) + 1), room = (k, max) => (n[k] || 0) < max && add(k), stay = r => { keep.push(r); add('g' + r.kind + r.g); };
   for (const r of [...rows].sort((a, b) => strength(b) - strength(a) || (a.id < b.id ? -1 : 1))) {
     const who = r.kind + (r.by || r.id), a = r.ev && r.ev.starts >= R.starts ? app(r.ev) : null;
+    const young = !(now - r.pub >= R.grace * DAY && now - (r.at || 0) >= R.push * DAY), past = (a != null && a >= R.good) || (r.plays >= R.plays[r.kind] && r.score >= R.score[r.kind]); // no date = still new
     if (r.gone) drop(r, 'gone');
     else if (r.liked) stay(r);
     else if (a != null && a < R.bad) drop(r, 'skipped');
-    else if (!(now - r.pub >= R.grace * DAY && now - (r.at || 0) >= R.push * DAY)) { if (room('new' + who, R.fresh[r.kind])) stay(r); else drop(r, 'artist'); } // no date = still new
-    else if ((a != null && a >= R.good) || (r.plays >= R.plays[r.kind] && r.score >= R.score[r.kind])) {
-      if (!room('best' + who, R.best[r.kind])) drop(r, 'artist'); else if (!room('max' + r.kind + r.g, R.max[r.kind])) drop(r, 'full'); else stay(r);
-    } else weak.push(r);
+    else if (past) {
+      if (!room('best' + who, R.best[r.kind])) drop(r, 'artist'); else if (!young && !room('max' + r.kind + r.g, R.max[r.kind])) drop(r, 'full'); else stay(r);
+    } else if (young) { if (room('new' + who, R.fresh[r.kind])) stay(r); else drop(r, 'artist'); }
+    else weak.push(r);
   }
-  for (const r of weak) if ((n['g' + r.kind + r.g] || 0) < R.min && room('floor' + r.kind + (r.by || r.id), R.floor)) stay(r); else drop(r, 'weak');
+  const fill = (l, floor) => l.filter(r => !((n['g' + r.kind + r.g] || 0) < R.min && room('floor' + r.kind + (r.by || r.id), floor(r)) && (stay(r), true)));
+  for (const r of fill(fill(weak, () => R.floor), r => R.fresh[r.kind])) drop(r, 'weak');
   return { cut, keep };
 }
 // why this run must not cut (a source that answers badly would look like a dead catalog), or '' when it may
-export function unsafe(rows, cut, big = false) {
+export function unsafe(rows, cut) {
   for (const kind of ['gem', 'yt', 'song']) {
     const all = rows.filter(r => r.kind === kind).length, c = cut.filter(x => x.kind === kind), gone = c.filter(x => x.why === 'gone').length;
     if (gone > 50 && gone > all / 10) return `${gone} of ${all} ${kind} songs look gone: too many to be true`;
-    if (!big && c.length > 200 && c.length > all / 4) return `${c.length} of ${all} ${kind} songs would go: too many for one run`;
+    if (c.length > 200 && c.length > all * 0.65) return `${c.length} of ${all} ${kind} songs would go: too many to be true`;
+    const had = rows.filter(r => r.kind === kind && r.was >= 50 && !r.gone), fell = had.filter(r => r.plays < r.was / 2).length;
+    if (fell > 20 && fell > had.length / 20) return `${fell} of ${had.length} ${kind} songs lost over half their plays: the source answers badly`;
   }
   return '';
+}
+// today's part of the cut: dead songs first, at most `max`, and at most R.run of each kind (never fewer than 200)
+export function today(rows, cut, max, R = RULE) {
+  const n = {}, cap = k => Math.max(200, rows.filter(r => r.kind === k).length * R.run), caps = { gem: cap('gem'), yt: cap('yt'), song: cap('song') };
+  return [...cut].sort((a, b) => (b.why === 'gone') - (a.why === 'gone')).filter(c => (n[c.kind] = (n[c.kind] || 0) + 1) <= caps[c.kind]).slice(0, max);
 }
 
 // artists on Audius type any text as a genre: fold it into the ones the app shows
@@ -51,7 +61,7 @@ export const fold = g => { const s = String(g || ''), x = s.toLowerCase(), m = M
 const PAGE = {
   gem: 'SELECT id, genre g, t at, plays, catchy score FROM gems WHERE id > ? ORDER BY id LIMIT 2000',
   yt: "SELECT id, ch by, genre g, t pub, views plays, subs, meta score, sticky, json_extract(j, '$.t') t, json_extract(j, '$.a') a FROM yt WHERE id > ? ORDER BY id LIMIT 2000",
-  song: "SELECT id, ch by, tag, json_extract(j, '$.g') g, json_extract(j, '$.p') plays, json_extract(j, '$.t') t, json_extract(j, '$.a') a FROM songs WHERE id > ? ORDER BY id LIMIT 2000",
+  song: "SELECT id, ch by, tag, t at, json_extract(j, '$.g') g, json_extract(j, '$.p') plays, json_extract(j, '$.t') t, json_extract(j, '$.a') a FROM songs WHERE id > ? ORDER BY id LIMIT 2000",
 };
 export async function trimRows(env, kind, after) {
   if (kind === 'ev') return { ev: (await env.DB.prepare('SELECT id, starts, full, skips, reps, saves FROM ev').all()).results, likes: (await env.DB.prepare('SELECT DISTINCT song FROM likes').all()).results.map(r => r.song) };
@@ -81,6 +91,12 @@ export async function trimSave(env, body) {
 }
 // songs we cut before: the loaders leave them out
 export const without = async (env, rows, id) => { if (!rows.length) return rows; const no = new Set((await env.DB.prepare('SELECT id FROM gone WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rows.map(id))).all()).results.map(r => r.id)); return no.size ? rows.filter(r => !no.has(id(r))) : rows; };
+// a shared link to a YouTube song we cut still opens it: title and channel come from YouTube's public oEmbed
+export async function goneTrack(env, vid, g = '') {
+  if (!await env.DB.prepare('SELECT 1 x FROM gone WHERE id = ?').bind(vid).first()) return null;
+  const o = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${vid}`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  return o && o.title ? { id: 'yt' + vid, yt: vid, t: String(o.title).slice(0, 200), a: String(o.author_name || 'Unknown').slice(0, 120), aid: '', art: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`, d: 0, g, m: '', tags: [], p: 0, f: 0 } : null;
+}
 // for the scoring job: ids it must not score again, and artists who already have their share of new songs
 export async function gemSkip(env) {
   const [a, b, c] = await env.DB.batch([env.DB.prepare('SELECT id FROM gems'), env.DB.prepare('SELECT id FROM gone'), env.DB.prepare("SELECT json_extract(j, '$.user.id') u FROM gems WHERE t > ? GROUP BY u HAVING COUNT(*) >= ?").bind(Date.now() - RULE.grace * DAY, RULE.fresh.gem)]);
