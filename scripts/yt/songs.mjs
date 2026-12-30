@@ -5,10 +5,11 @@
 import fs from 'node:fs';
 import { gather, fans, isNow, NOW, PICKS, TIKTOK, INDIE, HITS } from './lists.mjs';
 import { cleanSong, nameKey, topicGenre } from '../../app/core.js';
-import { sameTitle, songKey, splitArtists } from '../../app/moves.js';
+import { artistsOf, sameTitle, songKey, splitArtists } from '../../app/moves.js';
+import { official } from '../../moves.js';
 const KEY = process.env.YOUTUBE_API_KEY, GEMS = process.env.GEMS_KEY, BASE = process.env.BASE_URL || 'https://niche-app.zingerergie.workers.dev', DRY = process.env.DRY === '1';
 if (!KEY || !GEMS) { console.error('need YOUTUBE_API_KEY and GEMS_KEY'); process.exit(1); }
-const MAX = +(process.env.UNITS || 5000), SEARCHES = +(process.env.SEARCHES || 35), ARTISTS = +(process.env.ARTISTS || Math.floor(MAX / 7)), DAY = 864e5; // searches have their own limit: 100 a day for all jobs
+const MAX = +(process.env.UNITS || 5000), ARTISTS = +(process.env.ARTISTS || Math.floor(MAX / 7)), DAY = 864e5;
 const BAD = /#?shorts\b|full album|\bhours?\b|tutorial|reaction|type beat|slowed|sped up|nightcore|karaoke|teaser|trailer|interview|behind the scenes|dance practice|snippet|preview|8d audio|made famous|tribute/i;
 let units = 0, searches = 0;
 async function yt(path, q) {
@@ -25,10 +26,11 @@ const chunk = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) =
 
 // 1) songs we want
 const want = new Map(), add = (x, tag) => { const an = nameKey(x.a), k = songKey(x.t), id = an + '|' + k, o = want.get(id); if (!an || !k || BAD.test(x.t) || /^(various ?artists|promotingsounds|unknown)/.test(an)) return; if (o) { o.tags.add(tag); o.n = Math.max(o.n, x.n); o.r = Math.max(o.r, x.r || 0); o.ai = o.ai || x.ai; } else want.set(id, { t: x.t, a: x.a, an, k, d: x.d || 0, ai: x.ai || 0, n: x.n, r: x.r || 0, tags: new Set([tag]) }); };
-const { miss, tried } = await own('/api/gems/songs'), held = [], last = new Map(tried);
+const { miss, tried, ran } = await own('/api/gems/songs'), held = [], last = new Map(tried);
 for (let q = ''; q !== null;) { const r = await own('/api/gems/songs?held=1' + q); held.push(...r.rows); q = r.next ? `&an=${encodeURIComponent(r.next[0])}&k=${encodeURIComponent(r.next[1])}` : null; }
-if (process.env.GITHUB_EVENT_NAME === 'schedule' && Date.now() - Math.max(0, ...held.map(h => h.at)) < 6 * 36e5) { console.log('already ran today'); process.exit(0); } // a run by hand used today's quota
-for (const x of miss) add({ ...x, a: x.a.split(/\s*[,;]\s*/)[0], n: 1 }, 'miss');
+if (process.env.GITHUB_EVENT_NAME === 'schedule' && ran) { console.log('already ran today'); process.exit(0); } // a run by hand used today's quota
+const SEARCHES = +(process.env.SEARCHES || (await own('/api/gems/searches', {})).searches); // of the 100 a day for everything: what imports and Ask are not likely to need today
+for (const x of miss) add({ ...x, a: artistsOf(x.a)[0] || '', n: 1 }, 'miss');
 const cnt = { now: new Map(), tiktok: new Map(), indie: new Map(), hits: new Map() };
 for (const x of PICKS) add(x, 'tiktok');
 for (const [q, tag, o] of [[NOW, 'now', { min: 3, per: 20, small: 600 }], [TIKTOK, 'tiktok', { min: 3, small: 900 }], [INDIE, 'indie', { min: 3 }], [HITS, 'hits', { min: 4 }]]) for (const x of await gather(q, o)) { add(x, tag); cnt[tag].set(nameKey(x.a) + '|' + songKey(x.t), x); }
@@ -93,15 +95,15 @@ full = false; await pool(arts.filter(open), 8, async a => { for (const ch of top
 console.log(`MusicBrainz: matched ${mbid.size}, asked ${asked}, with a Topic channel ${arts.filter(a => a.tp).length}`); say('after MusicBrainz');
 
 // 5) searches (few a day): inside the Topic channel one search gives up to 50 songs; else look for one song, which often shows the Topic channel
-const found1 = (a, items) => { const names = splitArtists(a.name), ok = items.filter(i => names.includes(nameKey(i.snippet.channelTitle)) || a.ch.has(i.snippet.channelId)); take(a, ok.map(i => [i.id.videoId, text(i.snippet.title), i.snippet.channelId])); for (const i of ok) { if (!a.ch.has(i.snippet.channelId)) a.ch.set(i.snippet.channelId, 0); if (!a.tp && / - Topic$/.test(i.snippet.channelTitle)) a.tp = i.snippet.channelId; } };
-const inTopic = async a => { const l = a.w.filter(w => !w.c); found1(a, (await yt('search', { part: 'snippet', type: 'video', channelId: a.tp, maxResults: '50', ...(l.length > 1 ? { order: 'viewCount' } : { q: l[0].t }) })).items || []); a.dug = true; };
+const found1 = (a, items) => { const names = splitArtists(a.name), ok = items.filter(i => a.ch.has(i.snippet.channelId) || official(names, { by: text(i.snippet.channelTitle), title: text(i.snippet.title), about: text(i.snippet.description || '') })); take(a, ok.map(i => [i.id.videoId, text(i.snippet.title), i.snippet.channelId])); for (const i of ok) { if (!names.includes(nameKey(i.snippet.channelTitle))) continue; if (!a.ch.has(i.snippet.channelId)) a.ch.set(i.snippet.channelId, 0); if (!a.tp && / - Topic$/.test(i.snippet.channelTitle)) a.tp = i.snippet.channelId; } };
+const inTopic = async a => { const l = a.w.filter(w => !w.c); if (l.length === 1) l[0].looked = true; found1(a, (await yt('search', { part: 'snippet', type: 'video', channelId: a.tp, maxResults: '50', ...(l.length > 1 ? { order: 'viewCount' } : { q: l[0].t }) })).items || []); a.dug = true; };
 while (searches < SEARCHES) {
   const a = wants().find(x => x.tp ? !x.dug : !x.asked); if (!a) break;
   try {
     if (a.tp) { await inTopic(a); continue; }
     a.asked = true; const w = a.w.filter(x => !x.c).sort((x, y) => y.tags.has('miss') - x.tags.has('miss') || y.n - x.n)[0];
-    found1(a, (await yt('search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: '15', q: a.name + ' ' + w.t })).items || []);
-    for (const ch of top(a)) if (open(a)) await crawl(a, ch);
+    found1(a, (await yt('search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: '50', q: a.name + ' ' + w.t })).items || []);
+    w.looked = true; for (const ch of top(a)) if (open(a)) await crawl(a, ch);
   } catch (e) { console.log(e.message); if (/quota| 403 | 429 /i.test(e.message)) break; }
 }
 say('after search');
@@ -129,5 +131,5 @@ console.log('refused', JSON.stringify(why)); rate('all', () => true); for (const
 console.log('artists under 1M:', new Set(rows.filter(r => r.f > 0 && r.f <= 1e6).map(r => r.an)).size, 'units', units, 'searches', searches);
 console.log('not found:', mine.filter(w => !w.c).slice(0, 60).map(w => `${w.a} - ${w.t} (${by.get(w.an).ch.size})`).join('; '));
 console.log(rows.filter((_, i) => i % Math.ceil(rows.length / 40) === 0).map(r => `${r.a} | ${r.t} | ${r.g} | ${r.f} | ${r.tag} | ${r.vid}`).join('\n'));
-if (!DRY) { let n = 0; for (const l of chunk(chans, 6)) await own('/api/gems/songs', { chans: l }); for (const l of [...chunk(rows, 50), []]) n += (await own('/api/gems/songs', { rows: l, last: !l.length })).loaded; console.log('loaded', n, 'artists', chans.length); }
+if (!DRY) { let n = 0; for (const l of chunk(chans, 6)) await own('/api/gems/songs', { chans: l }); const looked = mine.filter(w => w.looked && w.tags.has('miss') && !w.c).map(w => ({ an: w.an, k: w.k })); for (const l of chunk(looked, 50)) await own('/api/gems/songs', { looked: l }); for (const l of [...chunk(rows, 50), []]) n += (await own('/api/gems/songs', { rows: l, last: !l.length })).loaded; console.log('loaded', n, 'artists', chans.length); }
 if (rows.length < 50) { console.error('too few songs'); process.exit(1); }

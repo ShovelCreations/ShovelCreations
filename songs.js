@@ -16,6 +16,7 @@ export async function loadSongs(env, body, DAY) {
   const ops = rows.map(r => { const f = num(r.f), j = { id: 'yt' + r.vid, yt: r.vid, t: s(r.t, 200), a: s(r.a, 120), aid: 'yc' + r.ch, art: 'https://i.ytimg.com/vi/' + r.vid + '/hqdefault.jpg', d: num(r.d), g: s(r.g, 40), m: '', tags: [], p: num(r.views), f, ...(f > 0 && f <= SMALL ? {} : { hit: 1 }) };
     return st.bind(r.an, r.k, r.vid, r.ch, s(r.tag, 12), num(r.n), f, JSON.stringify(j), now); }).concat(chans.map(c => sc.bind((c.ch.length ? 'av|' : 'nc|') + c.an, '{"ch":' + JSON.stringify(c.ch.slice(0, 4)) + ',"tp":"' + (HIT_CH.test(c.tp) ? c.tp : '') + '","l":' + (c.l[0] === '[' ? c.l : '[]') + '}', now)));
   if (rows.length) ops.push(env.DB.prepare('DELETE FROM imp WHERE k IN (' + marks(rows) + ')').bind(...rows.map(r => missKey(r.an, r.k))));
+  for (const x of arr(body.looked)) if (x && KEY.test(x.an) && KEY.test(x.k)) ops.push(env.DB.prepare("UPDATE imp SET j = json_set(j, '$.s', ?) WHERE k = ?").bind(now, missKey(x.an, x.k)));
   if (body.last) ops.push(env.DB.prepare('DELETE FROM songs WHERE t < ?').bind(now - 30 * DAY)); // YouTube data must be refreshed or dropped within 30 days
   if (ops.length) await env.DB.batch(ops);
   return { loaded: rows.length };
@@ -27,7 +28,7 @@ export async function heldList(env, an = '', k = '') {
 }
 export const triedList = async env => (await env.DB.prepare("SELECT substr(k, 4) an, t FROM imp WHERE (k >= 'av|' AND k < 'av}') OR (k >= 'nc|' AND k < 'nc}') LIMIT 9000").all()).results.map(r => [r.an, r.t]);
 // songs an import could not find (names only, never who asked)
-export const missList = async env => parse(await env.DB.prepare("SELECT j FROM imp WHERE k >= 'm|' AND k < 'm}' ORDER BY t DESC LIMIT 300").all());
+export const missList = async env => parse(await env.DB.prepare("SELECT j FROM imp WHERE k >= 'm|' AND k < 'm}' AND COALESCE(json_extract(j, '$.s'), 0) < ? ORDER BY t DESC LIMIT 300").bind(Date.now() - 7 * 864e5).all()); // not the ones a search failed on this week
 export const bookOf = (env, ans) => env.DB.prepare('SELECT j FROM songs WHERE an IN (' + marks(ans) + ') LIMIT 300').bind(...ans);
 
 // most-saved songs first, but a new mix each time: at most `per` per artist

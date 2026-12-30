@@ -5,7 +5,7 @@
 import { normEmail, validEmail, passwordProblem, hashPassword, verifyPassword } from './niche-auth.js';
 import { meta as stickyMeta, blend, notSong } from './sticky.js';
 import { audius, isAd, normList, nicheList, normTrack, mixRadio, NICHE, MID, jamendo, jmList, jmTag } from './music.js';
-import { names as importNames, find as importFind, tidy as importTidy } from './moves.js';
+import { names as importNames, find as importFind, tidy as importTidy, jobShare } from './moves.js';
 import { kept, hitList, midList, hitArtists, hitSearch, hitTrack, hitsOf, hitRadio, loadHits, HIT_CH } from './hits.js';
 import { ask } from './ask.js';
 import { goneTrack, fold, trimRows, trimSave, without, gemSkip } from './trim.js';
@@ -421,7 +421,8 @@ async function api(req, env, url, ctx) {
     }
     if (p === '/api/gems/ytch' && m === 'GET') return json({ ch: (await env.DB.prepare(`SELECT id, genre FROM ytch WHERE subs <= ${MID.followers} ORDER BY seen DESC LIMIT 300`).all()).results });
     if (p === '/api/gems/hitch' && m === 'GET') return json({ ch: await hitArtists(env, true) });
-    if (p === '/api/gems/songs' && m === 'GET') { const q = url.searchParams; return json(q.has('held') ? await heldList(env, q.get('an') || '', q.get('k') || '') : { miss: await missList(env), tried: await triedList(env) }); }
+    if (p === '/api/gems/songs' && m === 'GET') { const q = url.searchParams; return json(q.has('held') ? await heldList(env, q.get('an') || '', q.get('k') || '') : { miss: await missList(env), tried: await triedList(env), ...await jobShare(env, false) }); }
+    if (p === '/api/gems/searches' && m === 'POST') return json(await jobShare(env, true)); // the song book job takes its searches for today
     if (p === '/api/gems/songs' && m === 'POST') return json(await loadSongs(env, body, DAY));
     if (p === '/api/gems/hits' && m === 'POST') return json(await loadHits(env, body, DAY));
     if (p === '/api/gems/yt' && m === 'POST') { // rows from scripts/yt/pull.mjs: public stats only, score computed here

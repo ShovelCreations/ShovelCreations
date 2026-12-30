@@ -13,6 +13,7 @@ test('sameSong: right artist and right version only', () => {
   assert.ok(!sameSong(w, { t: 'Kiss Me More (Remix)', a: 'Doja Cat' }));
   assert.ok(!sameSong(w, { t: 'Kiss Me More (Live)', a: 'Doja Cat' }));
   assert.ok(!sameSong(w, { t: 'Kiss Me More - Slowed', a: 'Doja Cat' }));
+  assert.ok(!sameSong({ t: 'The Child (radio edit)', a: 'X' }, { t: 'The Child (Romanthony Mix)', a: 'X' })); assert.ok(sameSong({ t: 'The Child', a: 'X' }, { t: 'The Child (Original Mix)', a: 'X' })); assert.ok(!sameSong({ t: 'Go', a: 'X' }, { t: 'Go (Behind the Scenes)', a: 'X' }));
   assert.ok(!sameSong({ t: 'Stay', a: 'Rihanna' }, { t: 'Stay High', a: 'Rihanna' }));
   assert.ok(sameSong({ t: 'Alvvays Archie Marry Me', a: '' }, { t: 'Archie, Marry Me', a: 'Alvvays' }));
   assert.ok(!sameSong({ t: 'love', a: '' }, { t: 'Love Story for two people', a: 'Taylor' }));

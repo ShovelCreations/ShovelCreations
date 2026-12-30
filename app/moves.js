@@ -6,8 +6,11 @@ const BOM = String.fromCharCode(0xfeff);
 const TAIL = /\s+[-–—]\s+[^-–—]*\b(remaster(ed)?|radio edit|single version|album version|original mix|mono|stereo|deluxe|from .*|bonus track|live|acoustic|demo|remix|cover|instrumental|edit|mix|version)\b.*$/i;
 export const songKey = t => { const s = String(t || ''), base = s.replace(/\s+[|｜]\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(TAIL, '').replace(/\s+(ft|feat|featuring)\b\.?\s.*$/i, ''); return nameKey(base) || nameKey(s); };
 const KINDS = [/remix|bootleg|\bflip\b|mashup/i, /\bcover\b|tribute|made famous|in the style of/i, /karaoke|instrumental/i, /slowed|sped up|nightcore|8d audio|reverb/i];
-const SOFT = [/\blive\b/i, /acoustic|unplugged/i, /\bdemo\b/i, /reaction|tutorial|lesson|teaser|trailer|snippet|preview/i];
+const SOFT = [/\blive\b/i, /acoustic|unplugged/i, /\bdemo\b/i, /reaction|tutorial|lesson|teaser|trailer|snippet|preview|behind the scenes|making of/i, /[([](?!original|radio|extended|stereo|mono|album|single|final|main|full|new|\d)[^)\]]*\bmix[)\]]/i]; // the last one: somebody else's mix
 export const splitArtists = a => { const s = String(a || ''); return [...new Set([s, ...s.split(/\s*(?:[,;&]|\bfeat\.?|\bft\.?|\bx\b|\bwith\b|\band\b)\s*/i)].map(nameKey).filter(Boolean))].slice(0, 5); };
+// "Above & Beyond feat. Zoë Johnston, X" -> each artist as written, the main one first. Names that hold a comma stay whole.
+const COMMA = /tyler, the creator|earth, wind & fire|blood, sweat & tears|emerson, lake & palmer|crosby, stills(, nash)?( & (nash|young))?|\d,\d{3}\b/gi;
+export const artistsOf = a => String(a || '').replace(COMMA, m => m.replace(/,/g, '¤')).split(/\s*[,;]\s*|\s+[([]?(?:feat|ft|featuring)\b\.?\s+/i).map(x => x.replace(/¤/g, ',').trim()).filter(Boolean);
 export function sameTitle(want, got) {
   const x = songKey(want), y = songKey(got); if (!x || !y) return false;
   if (KINDS.some(r => r.test(want) !== r.test(got)) || SOFT.some(r => r.test(got) && !r.test(want))) return false;
@@ -111,7 +114,7 @@ export function parseLists(text, max = LIMITS.perList) {
     l = [{ name: '', items: [...m].sort((x, y) => x[0] - y[0]).map(([, x]) => ({ ...line(x.title || stem(x.file)), ...(+x.length > 0 ? { d: +x.length } : {}) })) }];
   } else if (/^<(\?xml|playlist)/i.test(head) && /<playlist[\s>]/i.test(text)) {
     l = [{ name: cut(tag(text.split(/<trackList/i)[0], 'title'), 80), items: text.split(/<track(?=[\s>])/i).slice(1).map(x => { const t = tag(x, 'title'), a = tag(x, 'creator'); return t ? row(t, a, tag(x, 'duration')) : line(stem(tag(x, 'location'))); }) }];
-  } else return [{ name: '', items: parseSongs(text, max) }].filter(x => x.items.length);
+  } else { const all = parseSongs(text, 1e4); return all.length ? [{ name: '', items: all.slice(0, max), total: all.length }] : []; }
   return (l || []).map(x => { const items = x.items.filter(y => y.t); return { name: x.name, items: items.slice(0, max), total: items.length }; }).filter(x => x.items.length);
 }
 // a file's bytes -> text (Apple Music on Windows saves UTF-16)

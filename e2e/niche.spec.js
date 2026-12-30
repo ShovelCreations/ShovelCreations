@@ -535,6 +535,18 @@ test('move playlists: Audius and ListenBrainz links, Spotify data file, credits'
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('move playlists: a day later the app looks again for a missing song and adds it', async ({ page }, info) => {
+  await join(page, info, 'd'); await page.click('#ob-skip'); await page.waitForURL(/#\/home/); await page.goto('/app/#/library'); await page.waitForTimeout(2500);
+  const st = await page.evaluate(async () => {
+    const me = await (await fetch('/api/me')).json(), data = me.data || {}; data.playlists = [{ id: 'pold1', name: 'Old list', created: Date.now() - 2 * 864e5, tracks: [], miss: [{ t: 'Giozum', a: 'Timudej', d: 204 }, { t: 'No Such Song Zq', a: 'Nobody Zq' }] }]; data.t = Date.now();
+    const r = await fetch('/api/me/data', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-niche': '1' }, body: JSON.stringify({ data, base: me.v }) });
+    Object.keys(localStorage).filter(k => k.startsWith('niche:data:')).forEach(k => localStorage.removeItem(k)); return r.status;
+  });
+  expect(st).toBe(200); await page.goto('/app/#/playlist/pold1'); await page.reload();
+  await expect(page.locator('body')).toContainText('Found 1 song for "Old list"', { timeout: 60000 });
+  await expect(page.locator('#main .tr')).toHaveCount(1); await expect(page.locator('#main')).toContainText('Giozum'); await page.screenshot({ path: `test-results/${info.project.name}-look-again.png` });
+});
+
 test('Dig or Toss: opens from Home, silent swipes, animation stays with reduced motion', async ({ page }, info) => {
   const sfx = []; page.on('request', r => { if (/\/sfx\//.test(r.url())) sfx.push(r.url()); });
   await page.emulateMedia({ reducedMotion: 'reduce' });

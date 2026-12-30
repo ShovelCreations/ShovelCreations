@@ -5,7 +5,7 @@ import { fits, songKey } from './app/moves.js';
 import { find, first, soon, spend, yt } from './moves.js';
 import { without } from './trim.js';
 
-const ASKS = 200, SEARCHES = 20, FOUND = 20 * 864e5, MISSED = 12 * 36e5; // ASKS: new questions a day for everyone (about 9 YouTube units each, out of the 3,000 imports may use); SEARCHES: YouTube searches a day, for artists whose channel we do not know
+const ASKS = 200, FOUND = 20 * 864e5, MISSED = 12 * 36e5; // ASKS: new questions a day for everyone (about 9 YouTube units each, out of the 3,000 imports may use)
 const FAKE = /karaoke|tribute|made (famous|popular)|in the style of|slowed|sped up|nightcore|\b8d\b|instrumental|[([][^)\]]*\bcover\b/i, REMIX = /remix|\bmix\b|\bflip\b|\blive\b|acoustic/i;
 
 // Deezer rows [{ t, a, d, aid, id }] -> the few songs the words really mean. An artist's name alone gives four of their songs.
@@ -30,7 +30,7 @@ export async function ask(env, words) {
   if (old && Date.now() - had.t < (old.length ? FOUND : MISSED)) return { tracks: old, known: true };
   const want = await meant(q); if (!want) return { tracks: [], busy: true }; if (!want.length) return { tracks: [] };
   if (!await spend(env, 1, 'ask|', ASKS)) return { tracks: [], busy: true };
-  const got = (await find(env, want, ['asks|', SEARCHES])).map((t, i) => [t, want[i]]).filter(([t]) => t), fresh = got.filter(([t]) => t.yt && t.p === undefined);
+  const got = (await find(env, want, 0)).map((t, i) => [t, want[i]]).filter(([t]) => t), fresh = got.filter(([t]) => t.yt && t.p === undefined);
   if (fresh.length) await about(env, fresh).catch(e => console.log('ask', String(e)));
   const tracks = [...new Map(got.map(([t]) => [t.id, t])).values()];
   await env.DB.prepare('INSERT OR REPLACE INTO imp(k, j, t) VALUES(?,?,?)').bind(key, JSON.stringify(tracks), Date.now()).run();

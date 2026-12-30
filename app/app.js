@@ -100,7 +100,7 @@ async function boot() {
   const cfg = api('/api/config').catch(() => null), me = /id_token=/.test(location.hash) ? null : api('/api/me').catch(e => e); // both at once
   S.cfg = (await cfg) || S.cfg;
   const ytBack = finishYt();
-  const show = () => { $('#boot').hidden = true; window.addEventListener('hashchange', route); if (ytBack && S.user) onboard('yt', ytBack); else route(); };
+  const show = () => { $('#boot').hidden = true; window.addEventListener('hashchange', route); if (ytBack && S.user) onboard('yt', ytBack); else route(); setTimeout(lookBack, 12000); };
   if (me && loadLocal()) { // signed in on this device before: show the saved library now, confirm the account in the background
     show();
     const t0 = S.data.t || 0, ver = S.ver;
@@ -747,18 +747,31 @@ function viewPlaylist(main, id) {
 const missRows = l => l.map(x => `<li><b>${esc(x.t)}</b>${x.a ? `<small>${esc(x.a)}</small>` : ''}</li>`).join('');
 // names -> songs, 4 per call and 3 calls at once. Answer has one track or null per name.
 async function findSongs(items, step) {
-  const out = Array(items.length).fill(null); let next = 0, done = 0, bad = 0;
+  const out = Array(items.length).fill(null); let todo = items.map((_, i) => i), next = 0, done = 0, bad = 0;
   const work = async () => {
-    while (next < items.length) {
-      const i = next, part = items.slice(i, i + 4); next += 4; let r = null;
+    while (next < todo.length) {
+      const at = todo.slice(next, next + 4), part = at.map(i => items[i]); next += 4; let r = null;
       for (let n = 0; n < 2 && !r; n++) r = await api('/api/import/find', { method: 'POST', body: { items: part } }).catch(() => null);
-      if (r) r.tracks.forEach((t, k) => { out[i + k] = t; }); else bad += part.length;
-      done += part.length; step(done);
+      if (r) r.tracks.forEach((t, k) => { out[at[k]] = t; }); else bad += part.length;
+      done += part.length; step(Math.min(done, items.length));
     }
   };
   step(0); await Promise.all([work(), work(), work()]);
   if (bad === items.length) throw new Error("Couldn't look for songs right now. Try again.");
+  todo = todo.filter(i => !out[i]); next = 0; // one more round for the rest: the server only searches YouTube for two songs a call
+  if (todo.length) await Promise.all([work(), work(), work()]);
   return out;
+}
+// once a day: look again for songs an import missed, and add them (one playlist each time the app opens)
+async function lookBack() {
+  if (!S.user || !navigator.onLine) return;
+  let last = {}; try { last = JSON.parse(localStorage.getItem('niche:looked') || '{}') || {}; } catch { /* bad json */ }
+  const uid = S.user.id, p = (S.data.playlists || []).find(x => (x.miss || []).length && Date.now() - Math.max(last[x.id] || 0, x.created || 0) > 20 * 36e5); if (!p) return;
+  try { localStorage.setItem('niche:looked', JSON.stringify({ ...last, [p.id]: Date.now() })); } catch { return; }
+  const want = p.miss.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).slice(0, 40).map(x => x[1]), got = await findSongs(want, () => {}).catch(() => []);
+  const now = S.user && S.user.id === uid && S.data.playlists.find(x => x.id === p.id), key = x => x.t + '|' + x.a, ok = new Set(want.filter((x, i) => got[i]).map(key)); if (!now || !ok.size) return;
+  got.filter(Boolean).forEach(t => addToPlaylist(now, t)); now.miss = (now.miss || []).filter(x => !ok.has(key(x))); now.t = Date.now(); save();
+  toast(`Found ${songs(ok.size)} for "${now.name}"`); if (location.hash.includes(now.id)) route();
 }
 function importBox(el, saveText, saved) {
   el.innerHTML = `<form id="f" style="max-width:560px"><label class="field"><span>Paste a playlist link, or one song per line</span><textarea name="text" placeholder="https://open.spotify.com/playlist/...&#10;or&#10;Artist - Song title"></textarea></label>
@@ -784,7 +797,7 @@ function importBox(el, saveText, saved) {
       const ask = r.items.filter(x => !x.tr), hit = ask.length ? await findSongs(ask, n => { go.textContent = `Finding songs... ${n} of ${ask.length}`; }) : []; let at = 0;
       const got = r.items.map(x => x.tr || hit[at++]); // tr: a song we can play as it is (Audius)
       if (!el.isConnected) return;
-      const seen = new Set(), tracks = got.filter(t => t && !seen.has(t.id) && seen.add(t.id)), miss = r.items.filter((x, i) => !got[i]).map(x => ({ t: x.t, a: x.a }));
+      const seen = new Set(), tracks = got.filter(t => t && !seen.has(t.id) && seen.add(t.id)), miss = r.items.filter((x, i) => !got[i]).map(x => ({ t: x.t, a: x.a, ...(x.d ? { d: x.d } : {}) }));
       if (!tracks.length) throw new Error(`We couldn't find ${r.items.length === 1 ? 'that song' : `those ${r.items.length} songs`} on Niche.`);
       const short = r.cut ? `<p class="banner"><span>Tidal only shows us the first ${r.items.length} songs. If yours has more, save it as a file at <a class="link" href="https://www.tunemymusic.com/transfer" target="_blank" rel="noopener">tunemymusic.com</a>, then tap Choose a file.</span></p>` : r.total > r.items.length ? `<p class="banner"><span>${r.from === 'spotify' ? `Spotify only shows us the first ${r.items.length} of ${r.total} songs. To get them all, save the playlist as a file at <a class="link" href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a>, then tap Choose a file.` : `We read the first ${r.items.length} of ${r.total} songs.`}</span></p>` : '';
       res.innerHTML = `<div class="row" style="margin-top:22px"><h2>Found ${tracks.length} of ${r.items.length} songs</h2>${short}<label class="field" style="max-width:560px"><span>Playlist name</span><input id="imp-name" maxlength="80" value="${esc(r.name || 'Imported playlist')}"></label><div class="tracks">${tracks.map((t, i) => trRow(t, i, { noMenu: true })).join('')}</div>

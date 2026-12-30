@@ -6,7 +6,7 @@ on:
     inputs:
       dry: { description: '1 = measure only, send nothing', default: '0' }
       units: { description: 'Most YouTube units to use', default: '5000' }
-      searches: { description: 'Most searches (100 a day for all jobs)', default: '35' }
+      searches: { description: 'Most searches (empty = what is left of the 100 a day)', default: '' }
 permissions: { contents: read }
 concurrency: { group: songs, cancel-in-progress: false }
 jobs:
@@ -21,7 +21,7 @@ jobs:
         env:
           DRY: ${{ inputs.dry || '0' }}
           UNITS: ${{ inputs.units || '5000' }}
-          SEARCHES: ${{ inputs.searches || '35' }}
+          SEARCHES: ${{ inputs.searches }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GEMS_KEY: ${{ secrets.GEMS_KEY }}
       - uses: actions/upload-artifact@v7
