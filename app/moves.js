@@ -36,11 +36,14 @@ export function linkKind(url) {
   if (/^(www\.)?deezer\.com$/.test(h) && dz) return { kind: 'deezer', id: dz[1] };
   const td = /\/playlist\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(u.pathname);
   if (/^((www|listen|embed)\.)?tidal\.com$/.test(h) && td) return { kind: 'tidal', id: td[1].toLowerCase() };
+  const au = /^\/([\w.-]{1,40})\/(playlist|album)\/([^/?#]{1,200})\/?$/.exec(u.pathname), lb = /^\/playlist\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(u.pathname);
+  if (/^(www\.)?audius\.co$/.test(h) && au) return { kind: 'audius', path: au[1] + '/' + au[3] };
+  if (/^(www\.)?listenbrainz\.org$/.test(h) && lb) return { kind: 'listenbrainz', id: lb[1].toLowerCase() };
   if (h === 'link.deezer.com') return { kind: 'short', url: 'https://' + h + u.pathname + u.search };
   if (/^((www|m|music)\.)?youtube\.com$|^youtu\.be$/.test(h) && list && /^[A-Za-z0-9_-]{2,60}$/.test(list)) return { kind: 'youtube', id: list.replace(/^VL/, '') };
   return { kind: '' };
 }
-export const BADLINK = "We can't read that link. Spotify, Apple Music, YouTube Music, Deezer and Tidal playlist links work. From any other app: save the playlist as a CSV file at tunemymusic.com, then tap Choose a file.";
+export const BADLINK = "We can't read that link. Spotify, Apple Music, YouTube Music, Deezer, Tidal, Audius and ListenBrainz playlist links work. From any other app: save the playlist as a CSV file at tunemymusic.com, then tap Choose a file.";
 export const isLink = s => /^\s*(https?:\/\/)?[\w.-]+\.[a-z]{2,}\/\S+\s*$/i.test(String(s || ''));
 
 function csvRows(text, sep) { // quotes, doubled quotes and line breaks inside quotes
@@ -75,6 +78,41 @@ export function parseSongs(text, max = LIMITS.perList) {
     const m = l.split(/\s+[-–—]\s+/), x = m.length >= 2 ? { a: m[0].trim(), t: m.slice(1).join(' - ').trim() } : { a: '', t: l };
     return { t: x.t.slice(0, 200), a: x.a.slice(0, 200) };
   });
+}
+// other playlist files: M3U, PLS, XSPF, JSPF (open formats) and the JSON files Spotify sends when you ask for your data
+const cut = (x, n = 200) => String(x ?? '').trim().slice(0, n);
+const line = x => { const m = cut(x, 400).split(/\s+[-–—]\s+/); return m.length > 1 ? { a: cut(m[0]), t: cut(m.slice(1).join(' - ')) } : { a: '', t: cut(m[0]) }; };
+const stem = x => { let p = cut(x, 2000).split(/[\\/]/).pop().replace(/\.\w{2,4}$/, ''); try { p = decodeURIComponent(p); } catch { /* a plain % in the name */ } return p.replace(/^\d{1,3}[\s._-]+(?=\D)/, ''); };
+const unxml = x => String(x || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, a) => a.replace(/&/g, '&amp;')).replace(/&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi, (m, a, b) => { const c = a ? parseInt(a, 16) : +b; return c <= 0x10ffff ? String.fromCodePoint(c) : ''; }).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const tag = (x, n) => unxml((new RegExp('<' + n + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + n + '>', 'i').exec(x) || [])[1]);
+const row = (t, a, ms) => ({ t: cut(t), a: cut(a), ...(+ms > 0 ? { d: Math.round(ms / 1000) } : {}) });
+export const readJspf = p => ({ name: cut(p.title, 80), items: (Array.isArray(p.track) ? p.track : []).map(x => row((x || {}).title, (x || {}).creator, (x || {}).duration)).filter(x => x.t) });
+function jsonLists(j) {
+  if (j && j.playlist && !Array.isArray(j.playlist)) return [readJspf(j.playlist)];
+  if (j && Array.isArray(j.playlists)) return j.playlists.map(p => ({ name: cut((p || {}).name, 80), items: (Array.isArray((p || {}).items) ? p.items : []).map(x => (x || {}).track).filter(Boolean).map(x => row(x.trackName, x.artistName)).filter(x => x.t) }));
+  if (j && Array.isArray(j.tracks)) return [{ name: 'Liked songs', items: j.tracks.map(x => row((x || {}).track, (x || {}).artist)).filter(x => x.t) }];
+  return [];
+}
+// any file or pasted text -> [{ name, items }]; a Spotify data file holds many playlists
+export function parseLists(text, max = LIMITS.perList) {
+  text = String(text || ''); if (text[0] === BOM) text = text.slice(1);
+  const head = text.trimStart().slice(0, 400); let l;
+  if (/^[{[]\s*["{}\]]/.test(head)) { try { l = jsonLists(JSON.parse(text)); } catch { l = null; } }
+  else if (/^#EXTM3U|^#EXTINF:/i.test(head)) {
+    const items = []; let name = '', inf = null;
+    for (const x of text.split(/\r?\n|\r/).map(y => y.trim()).filter(Boolean)) {
+      const e = /^#EXTINF:\s*(-?[\d.]+)[^,]*,(.*)$/i.exec(x), n = /^#PLAYLIST:(.*)$/i.exec(x);
+      if (n) name = cut(n[1], 80); else if (e) inf = { ...line(e[2]), ...(+e[1] > 0 ? { d: Math.round(+e[1]) } : {}) };
+      else if (x[0] !== '#') { items.push(inf && inf.t ? inf : line(stem(x))); inf = null; }
+    }
+    l = [{ name, items }];
+  } else if (/^\[playlist\]/i.test(head)) {
+    const m = new Map(); for (const [, k, n, v] of text.matchAll(/^(File|Title|Length)(\d+)=(.*)$/gim)) m.set(+n, { ...m.get(+n), [k.toLowerCase()]: v.trim() });
+    l = [{ name: '', items: [...m].sort((x, y) => x[0] - y[0]).map(([, x]) => ({ ...line(x.title || stem(x.file)), ...(+x.length > 0 ? { d: +x.length } : {}) })) }];
+  } else if (/^<(\?xml|playlist)/i.test(head) && /<playlist[\s>]/i.test(text)) {
+    l = [{ name: cut(tag(text.split(/<trackList/i)[0], 'title'), 80), items: text.split(/<track(?=[\s>])/i).slice(1).map(x => { const t = tag(x, 'title'), a = tag(x, 'creator'); return t ? row(t, a, tag(x, 'duration')) : line(stem(tag(x, 'location'))); }) }];
+  } else return [{ name: '', items: parseSongs(text, max) }].filter(x => x.items.length);
+  return (l || []).map(x => { const items = x.items.filter(y => y.t); return { name: x.name, items: items.slice(0, max), total: items.length }; }).filter(x => x.items.length);
 }
 // a file's bytes -> text (Apple Music on Windows saves UTF-16)
 export function fileText(buf) {

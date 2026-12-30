@@ -16,7 +16,7 @@
 - app/: app.js, core.js, moves.js, app.css, sw.js; scripts/yt/: hits.mjs, artists.mjs, pull.mjs, alive.mjs, songs.mjs, lists.mjs; scripts/trim.mjs; e2e/niche.spec.js
 - index.html, privacy.html, terms.html, legal.css, manifest.webmanifest, icon.svg, og.png
 - schema.sql
-- tests/: ask.test.mjs, core.test.js, hits.test.mjs, moves.test.mjs, songs.test.mjs, trim.test.mjs
+- tests/: ask.test.mjs, core.test.js, hits.test.mjs, moves.test.mjs, movesfiles.test.mjs, songs.test.mjs, trim.test.mjs
 - editor/: src/, wrangler.jsonc (code.shovelcreations.com editor)
 - wrangler.jsonc (prod), wrangler.niche.jsonc (preview)
 - .devcontainer/

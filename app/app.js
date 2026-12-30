@@ -1,7 +1,7 @@
 // Niche web app: auth, onboarding, feed, search, library, playlists, player. No build step.
 import { fmt, emptyData, fixData, isLiked, toggleLike, pushRecent, addToPlaylist, moveItem, mergeData, topGenres, newId, slim, Queue, noteSkip, notePlay, rankRecs, hitsFirst, cleanFinds, recsQuery, recsUrl, MIX, newArtists, moodChips, MOODS, nextTaste, applyTaste, nextToss, tossTaste, isFollowing, toggleFollow, pushSearch, nameKey, ytTaste, seedOf, addSeeds, hitsUrl, hitShare, blendMix, cleanSong } from './core.js';
 import { YtAudio } from './yt.js';
-import { BADLINK, fits, isLink, linkKind, parseSongs, fileText, toText, toCsv, ytLinks } from './moves.js';
+import { BADLINK, fits, isLink, linkKind, parseLists, fileText, toText, toCsv, ytLinks } from './moves.js';
 
 const GENRES = ['Electronic', 'Hip-Hop/Rap', 'Lo-Fi', 'House', 'Pop', 'R&B/Soul', 'Rock', 'Alternative', 'Ambient', 'Techno', 'Trap', 'Jazz', 'Folk', 'Acoustic', 'Experimental', 'Dubstep', 'Drum & Bass', 'Funk', 'Soundtrack', 'Latin'];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -164,7 +164,7 @@ function route() {
   show('shell'); closeNp(); stopToss();
   $$('.side a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (['liked', 'recent', 'playlist', 'import'].includes(name) ? 'library' : name || 'home')));
   const main = $('#main'); main.scrollTop = 0;
-  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig, import: viewImport, toss: viewToss, get: viewGet };
+  const views = { home: viewHome, search: viewSearch, library: viewLibrary, settings: viewSettings, liked: viewLiked, recent: viewRecent, playlist: viewPlaylist, p: viewShared, genre: viewGenre, artist: viewArtist, radio: viewRadio, donate: viewDonate, gems: viewGems, mood: viewMood, dig: viewDig, import: viewImport, toss: viewToss, get: viewGet, credits: viewCredits };
   (views[name] || viewHome)(main, arg);
   renderSidePl();
   paint();
@@ -762,17 +762,27 @@ async function findSongs(items, step) {
 }
 function importBox(el, saveText, saved) {
   el.innerHTML = `<form id="f" style="max-width:560px"><label class="field"><span>Paste a playlist link, or one song per line</span><textarea name="text" placeholder="https://open.spotify.com/playlist/...&#10;or&#10;Artist - Song title"></textarea></label>
-    <p class="muted imp-tip">Links from Spotify, Apple Music, YouTube Music, Deezer and Tidal work. The playlist must be public. For any other app, choose a file.</p>
-    <div class="err" id="ferr"></div><div class="actions"><button class="btn" id="imp-go">Import</button><button type="button" class="btn ghost" id="imp-pick">Choose a file</button><input type="file" id="imp-file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></div></form><div id="imp-res"></div>`;
+    <p class="muted imp-tip">Links from Spotify, Apple Music, YouTube Music, Deezer, Tidal, Audius and ListenBrainz work. The playlist must be public. For any other app, choose a file (CSV, TXT, M3U, PLS, XSPF or JSON).</p>
+    <div class="err" id="ferr"></div><div class="actions"><button class="btn" id="imp-go">Import</button><button type="button" class="btn ghost" id="imp-pick">Choose a file</button><input type="file" id="imp-file" accept=".csv,.txt,.tsv,.m3u,.m3u8,.pls,.xspf,.jspf,.json,text/csv,text/plain" hidden></div></form><div id="imp-res"></div>`;
   const f = $('#f', el), go = $('#imp-go', el), err = $('#ferr', el), res = $('#imp-res', el);
-  const run = async (text, name) => {
+  const run = async (text, name, list) => {
     if (go.disabled) return;
     go.disabled = true; go.textContent = 'Reading...'; err.textContent = ''; res.innerHTML = '';
     try {
       let r;
-      if (isLink(text)) { if (!(linkKind(text) || {}).kind) throw new Error(BADLINK); r = await api('/api/import', { method: 'POST', body: { url: text.trim() } }); }
-      else { const items = parseSongs(text); if (!items.length) throw new Error('Paste a link, or one song per line.'); r = { name: name || 'My imported songs', items, total: items.length }; }
-      const got = await findSongs(r.items, n => { go.textContent = `Finding songs... ${n} of ${r.items.length}`; });
+      if (list) r = list;
+      else if (isLink(text)) { if (!(linkKind(text) || {}).kind) throw new Error(BADLINK); r = await api('/api/import', { method: 'POST', body: { url: text.trim() } }); }
+      else {
+        const ls = parseLists(text); if (!ls.length) throw new Error(name ? 'We found no songs in that file.' : 'Paste a link, or one song per line.');
+        if (ls.length > 1) { // a Spotify data file: pick one of its playlists
+          res.innerHTML = `<h2 class="lib-h">Which playlist?</h2><div class="actions" id="imp-lists" style="flex-wrap:wrap">${ls.map((x, i) => `<button type="button" class="chip" data-l="${i}">${esc(x.name || 'Playlist ' + (i + 1))} (${x.total})</button>`).join('')}</div>`;
+          $$('[data-l]', res).forEach(b => b.onclick = () => run('', '', ls[+b.dataset.l]));
+          go.textContent = 'Import'; go.disabled = false; return;
+        }
+        r = { ...ls[0], name: ls[0].name || name || 'My imported songs', total: ls[0].total || ls[0].items.length };
+      }
+      const ask = r.items.filter(x => !x.tr), hit = ask.length ? await findSongs(ask, n => { go.textContent = `Finding songs... ${n} of ${ask.length}`; }) : []; let at = 0;
+      const got = r.items.map(x => x.tr || hit[at++]); // tr: a song we can play as it is (Audius)
       if (!el.isConnected) return;
       const seen = new Set(), tracks = got.filter(t => t && !seen.has(t.id) && seen.add(t.id)), miss = r.items.filter((x, i) => !got[i]).map(x => ({ t: x.t, a: x.a }));
       if (!tracks.length) throw new Error(`We couldn't find ${r.items.length === 1 ? 'that song' : `those ${r.items.length} songs`} on Niche.`);
@@ -790,7 +800,7 @@ function importBox(el, saveText, saved) {
   };
   f.onsubmit = e => { e.preventDefault(); run(f.text.value); };
   $('#imp-pick', el).onclick = () => $('#imp-file', el).click();
-  $('#imp-file', el).onchange = async e => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; if (x.size > 3e6) { err.textContent = 'That file is too big.'; return; } run(fileText(await x.arrayBuffer()), x.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 80)); };
+  $('#imp-file', el).onchange = async e => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; if (x.size > 15e6) { err.textContent = 'That file is too big.'; return; } run(fileText(await x.arrayBuffer()), x.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 80)); };
 }
 function viewImport(main) {
   main.innerHTML = '<div class="view-h"><h1>Import a playlist</h1></div><div id="imp"></div>';
@@ -843,6 +853,15 @@ function viewDonate(main, arg) {
     try { location.href = (await api('/api/donate', { method: 'POST', body: { amount: Number($('#dn-amt').value) } })).url; } catch (er) { $('#dn-err').textContent = er.message; b.disabled = false; }
   };
 }
+// who we owe thanks to. No outside code is copied into the converter today; if that changes, add its name and full license text here.
+const CREDITS = [
+  ['Music', [['Audius', 'https://audius.co', 'Songs and playlists, through its open API'], ['Jamendo', 'https://www.jamendo.com', 'Creative Commons songs'], ['YouTube', 'https://www.youtube.com', 'Videos play in the official YouTube player']]],
+  ['Playlist converter', [['Exportify', 'https://github.com/pavelkomarov/exportify', 'Open source (MIT License), by Pavel Komarov. We link to it to save long Spotify playlists, and we read its files'], ['ListenBrainz', 'https://listenbrainz.org', 'Open playlists, by the MetaBrainz Foundation'], ['Deezer', 'https://developers.deezer.com', 'Playlist and artist names'], ['Wikidata', 'https://www.wikidata.org', 'Artist channels (CC0, free for all)'], ['XSPF and JSPF', 'https://www.xspf.org', 'Open playlist file formats, by Xiph.Org'], ['TuneMyMusic', 'https://www.tunemymusic.com', 'An outside site we link to, for sending playlists to other apps']]]
+];
+function viewCredits(main) {
+  main.innerHTML = `<div class="view-h"><h1>Credits</h1></div>${CREDITS.map(([h, l]) => `<section class="set-sec"><h2>${h}</h2>${l.map(([n, u, d]) => `<p style="margin:0 0 12px"><a class="link" href="${u}" target="_blank" rel="noopener">${n}</a><br><small class="muted">${d}.</small></p>`).join('')}</section>`).join('')}
+    <p class="muted">Niche is not made or backed by any of these. Names belong to their owners.</p>`;
+}
 function viewSettings(main) {
   const u = S.user, th = localStorage.getItem('niche:theme') || 'system';
   main.innerHTML = `<div class="view-h"><h1>Settings</h1></div>
@@ -856,7 +875,7 @@ function viewSettings(main) {
     <section class="set-sec"><h2>Taste</h2><div class="set-row"><span class="muted">Genres: ${esc(S.data.genres.join(', ') || 'none yet')}</span><a class="chip" id="set-taste" href="#/welcome">${S.cfg.google ? 'Use my YouTube or pick artists' : 'Pick artists again'}</a></div></section>
     ${S.cfg.donate ? '<section class="set-sec"><h2>Support</h2><div class="set-row"><span>Help keep Niche free and ad-free</span><a class="chip" href="#/donate" id="set-donate">Donate</a></div></section>' : ''}
     <section class="set-sec"><h2>About</h2><p class="muted" style="margin:0">Music streams from independent artists on <a class="link" href="https://audius.co" target="_blank" rel="noopener">Audius</a>, who upload and allow streaming through its open API, and Creative Commons songs from <a class="link" href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>.</p>
-      <p style="margin:12px 0 0"><a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
+      <p style="margin:12px 0 0"><a class="link" href="#/credits" id="set-credits">Credits</a> · <a class="link" href="/terms.html">Terms</a> · <a class="link" href="/privacy.html">Privacy</a></p></section>
     <section class="set-sec"><div class="set-row"><button class="btn ghost" id="signout">Sign out</button><button class="link" id="del-acct" style="color:#ff5a5a;padding:12px 4px">Delete account</button></div></section>`;
   bindVerify(main);
   $$('[data-th]', main).forEach(b => b.onclick = () => { setTheme(b.dataset.th); $$('[data-th]', main).forEach(x => x.setAttribute('aria-pressed', x === b)); });

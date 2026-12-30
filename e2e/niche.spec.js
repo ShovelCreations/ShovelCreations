@@ -511,6 +511,30 @@ test('move playlists: import a list, a file and an Apple Music link, then export
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('move playlists: Audius and ListenBrainz links, Spotify data file, credits', async ({ page }, info) => {
+  test.setTimeout(240000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e)));
+  await join(page, info, 'c'); await page.click('#ob-skip'); await page.waitForURL(/#\/home/); await page.goto('/app/#/import');
+  const h = page.locator('#imp-res h2').first(), shot = n => page.screenshot({ path: `test-results/${info.project.name}-${n}.png` });
+  const pl = (await (await page.request.get('https://api.audius.co/v1/playlists/trending?limit=1')).json()).data[0];
+  await page.fill('textarea[name=text]', 'https://audius.co' + pl.permalink); await page.click('#imp-go');
+  await expect(h).toHaveText(/Found [1-9][0-9]* of [0-9]+ songs/); console.log('Audius', await h.textContent());
+  expect(await page.locator('#imp-name').inputValue()).toBe(pl.playlist_name.trim().slice(0, 80)); await shot('import-audius');
+  const t0 = page.locator('#imp-res .tr').first(); await t0.click();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('audio')].some(a => a.currentTime > 0.5)), { timeout: 30000 }).toBe(true);
+  await shot('import-playing'); await page.click('#imp-save'); await expect(page).toHaveURL(/#\/playlist\//);
+  await page.goto('/app/#/import');
+  await page.fill('textarea[name=text]', 'https://listenbrainz.org/playlist/8357d30f-beac-4639-bdf3-b969d3a5c424'); await page.click('#imp-go');
+  await expect(h).toHaveText(/Found [1-9][0-9]* of [0-9]+ songs/, { timeout: 120000 }); console.log('ListenBrainz', await h.textContent());
+  const mine = { playlists: [{ name: 'Gym', items: [{ track: { trackName: 'Kill Bill', artistName: 'SZA' } }] }, { name: 'Car', items: [{ track: { trackName: "God's Plan", artistName: 'Drake' } }] }] };
+  await page.setInputFiles('#imp-file', { name: 'Playlist1.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(mine)) });
+  await expect(page.locator('#imp-lists .chip')).toHaveCount(2); await shot('import-pick');
+  await page.click('#imp-lists [data-l="1"]'); await expect(h).toHaveText('Found 1 of 1 songs'); await expect(page.locator('#imp-name')).toHaveValue('Car');
+  await page.goto('/app/#/settings'); await page.click('#set-credits');
+  await expect(page.locator('#main')).toContainText('MIT License'); await shot('credits');
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
 test('Dig or Toss: opens from Home, silent swipes, animation stays with reduced motion', async ({ page }, info) => {
   const sfx = []; page.on('request', r => { if (/\/sfx\//.test(r.url())) sfx.push(r.url()); });
   await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -1,8 +1,8 @@
 // Playlist import. names(): read the song names behind a public link. find(): match a few names to songs Niche can play.
 // Reads only public pages and official APIs; YouTube songs play through the official embed.
 import { nameKey, cleanSong } from './app/core.js';
-import { BADLINK, linkKind, sameSong, sameTitle, songKey, splitArtists } from './app/moves.js';
-import { audius, normList } from './music.js';
+import { BADLINK, linkKind, readJspf, sameSong, sameTitle, songKey, splitArtists } from './app/moves.js';
+import { audius, normList, normTrack } from './music.js';
 import { HIT_CH } from './hits.js';
 import { bookOf, missKey } from './songs.js';
 
@@ -57,9 +57,12 @@ async function readYoutube(env, id) {
 }
 async function spotifyApi(env, id) { // used when the owner has a Spotify developer app
   const t = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { authorization: 'Basic ' + btoa(env.SPOTIFY_CLIENT_ID + ':' + env.SPOTIFY_CLIENT_SECRET), 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials' }).then(r => r.json());
-  const r = await fetch('https://api.spotify.com/v1/playlists/' + id + '?fields=name,tracks(total,items(track(name,duration_ms,artists(name))))', { headers: { authorization: 'Bearer ' + t.access_token } });
-  if (!r.ok) return null; const p = await r.json(), items = (p.tracks.items || []).filter(i => i.track).map(i => ({ t: s(i.track.name), a: s(i.track.artists.map(x => x.name).join(', ')), d: Math.round((i.track.duration_ms || 0) / 1000) }));
-  return { name: s(p.name, 80), items, total: p.tracks.total };
+  const get = async path => { const r = await fetch('https://api.spotify.com/v1/playlists/' + id + path, { headers: { authorization: 'Bearer ' + t.access_token } }); return r.ok ? r.json() : null; };
+  const [p, one] = await Promise.all([get('?fields=name'), get('/items?limit=100&offset=0')]); if (!one) return null; // 404: a list made by Spotify itself
+  const more = []; for (let i = 100; i < Math.min(one.total || 0, MAX); i += 100) more.push(get('/items?limit=100&offset=' + i));
+  const pages = [one, ...await Promise.all(more)]; if (pages.some(x => !x)) return null;
+  const items = pages.flatMap(x => x.items || []).map(i => i.item || i.track).filter(x => x && x.name && x.type !== 'episode').map(x => ({ t: s(x.name), a: s((x.artists || []).map(y => y.name).join(', ')), d: Math.round((x.duration_ms || 0) / 1000) }));
+  return { name: s((p || {}).name, 80), items, total: one.total || items.length };
 }
 // the small player page lists up to 100 songs; the full page only 30
 export function readEmbed(html) {
@@ -78,6 +81,15 @@ async function readDeezer(id) { // Deezer's open API: no key, 100 songs a page
   for (let i = 0; i < Math.min(p.nb_tracks || 0, MAX); i += 100) { const l = ((await get(`/tracks?limit=100&index=${i}`)) || {}).data || []; if (!l.length) break; items.push(...l); }
   return { name: s(p.title, 80), items: items.map(x => ({ t: s(x.title), a: s((x.artist || {}).name), d: +x.duration || 0 })).filter(x => x.t), total: p.nb_tracks || items.length };
 }
+async function readAudius(path) { // Audius' open API: these are songs Niche plays already, so no search is needed
+  const [who, slug] = path.split('/'), p = [].concat(await audius('/playlists/by_permalink/' + encodeURIComponent(who) + '/' + encodeURIComponent(decodeURIComponent(slug))))[0]; if (!p || p.is_private || p.is_delete) return null;
+  const items = (p.tracks || []).map(x => ({ t: s(x.title), a: s((x.user || {}).name), d: +x.duration || 0, tr: normTrack(x) || undefined })).filter(x => x.t);
+  return { name: s(p.playlist_name, 80), items, total: Math.max(p.track_count || 0, items.length) };
+}
+async function readListenBrainz(id) { // open API of the MetaBrainz Foundation
+  const r = await fetch('https://api.listenbrainz.org/1/playlist/' + id, { headers: { 'user-agent': UA } }); if (!r.ok) return null;
+  const p = readJspf((await r.json()).playlist || {}); return { ...p, total: p.items.length };
+}
 const plain = x => s(String(x || '').replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi, (m, a, b) => { const c = a ? parseInt(a, 16) : +b; return c <= 0x10ffff ? String.fromCodePoint(c) : ''; }).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
 export function readTidal(html) { // Tidal's small player page: the first 50 songs, with no count of the rest
   const slot = (x, n) => (new RegExp('slot="' + n + '"[^>]*>([\\s\\S]*?)</(?:span|time)>').exec(x) || [])[1];
@@ -91,6 +103,8 @@ export async function names(env, url) {
   let r = null;
   if (l.kind === 'youtube') r = await readYoutube(env, l.id);
   else if (l.kind === 'tidal') r = await page('https://embed.tidal.com/playlists/' + l.id).then(async w => w.ok ? readTidal(await w.text()) : null).catch(() => null);
+  else if (l.kind === 'audius') r = await readAudius(l.path).catch(() => null);
+  else if (l.kind === 'listenbrainz') r = await readListenBrainz(l.id).catch(() => null);
   else if (l.kind === 'deezer') r = await readDeezer(l.id).catch(() => null);
   else {
     if (l.kind === 'spotify' && env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET) r = await spotifyApi(env, l.id).catch(() => null);
